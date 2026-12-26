@@ -2,11 +2,21 @@
 // 운동별 "올바른 자세" 안내와, 관절 좌표에서 계산하는 규칙 기반 자세 피드백.
 // 모든 판정은 한 대의 카메라로 본 2D 추정이므로 진단이 아니라 연습용 참고 자료다.
 import { good, distance, clamp, avg } from './engine.js'
-import { motionRow } from './motion.js'
+import { motionRow, kneeSpacing } from './motion.js'
 import { profiles } from './profiles.js'
 
 // ───────────────────────── 운동별 올바른 자세 안내 ─────────────────────────
 export const guides = {
+  frontSquat: {
+    view: '정면 · 무릎과 발목이 모두 보이게',
+    points: [
+      '카메라를 몸의 정면에 고정하세요.',
+      '양발을 편하게 두고 선 자세에서 시작하세요.',
+      '앉았다가 일어나며 양쪽 무릎이 발끝 방향으로 움직이는지 확인하세요.'
+    ],
+    mistakes: ['발목이 화면에서 잘림', '카메라가 한쪽으로 치우침'],
+    note: '발목 간격을 100%로 본 무릎 간격입니다. 100%가 목표값은 아닙니다. 깊이와 상체 기울기는 측면 영상에서 확인하세요.'
+  },
   squat: {
     view: '옆(측면)',
     points: [
@@ -224,13 +234,22 @@ function verdict(ctx, title, results, goodText, badText, level = 'warn') {
   if (!measured.length) return null
   const flagged = measured.filter(r => !r.ok)
   if (!flagged.length)
-    return { level: 'good', title, text: goodText(avg(measured.map(r => r.value))), reps: [] }
-  const frequent = measured.length <= 2 || flagged.length / measured.length >= 0.34
+    return {
+      level: 'good',
+      title,
+      text: goodText(avg(measured.map(r => r.value))),
+      reps: [],
+      target: measured.at(-1).i,
+      t: measured.at(-1).t
+    }
+  const frequent = flagged.length * 3 >= measured.length
   const lead =
     measured.length < 2
       ? ''
       : flagged.length === measured.length
-        ? '모든 반복에서 '
+        ? measured.length === results.length
+          ? '모든 반복에서 '
+          : '측정한 반복 모두에서 '
         : measured.length + '회 중 ' + flagged.length + '회(' + repList(flagged.map(r => r.i)) + ')에서 '
   return {
     level: frequent ? level : 'info',
@@ -462,14 +481,14 @@ function romConsistency(ctx) {
     return {
       level: 'good',
       title: '가동범위 유지',
-      text: '마지막 회까지 움직이는 범위가 유지됩니다(첫 회 대비 ' + percent + '%).',
+      text: '마지막 회까지 움직이는 범위가 유지됩니다(첫 두 회 평균 대비 ' + percent + '%).',
       reps: []
     }
   return {
     level: 'warn',
     title: '가동범위 유지',
     text:
-      '마지막 회의 움직임 범위가 첫 회의 ' +
+      '마지막 회의 움직임 범위가 첫 두 회 평균의 ' +
       percent +
       '%로 줄었습니다. 범위가 줄기 시작하면 세트를 끝내거나 무게를 낮추세요.',
     reps: [roms.length - 1],
@@ -503,7 +522,48 @@ function tempo(ctx, phase) {
 
 const deg = (v, more = '') => round(v) + '°' + more
 // 운동별 규칙표. ecc는 버티며 돌아오는 구간이 반복의 앞쪽(first)인지 뒤쪽(second)인지.
+// 정면은 각도 대신 각 반복의 시작과 최저점 부근에서 관찰한 간격 변화만 안내한다.
+function frontKnees(ctx) {
+  const result = ctx.reps.map((r, i) => {
+    const segment = ctx.segment(i)
+    const around = t => {
+      const range = segment.filter(f => Math.abs(f.t - t) <= Math.min(0.3, (r.e - r.a) * 0.22))
+      const valid = range.map(f => ({ t: f.t, v: kneeSpacing(f.p) })).filter(x => Number.isFinite(x.v))
+      if (valid.length < 2 || valid.length < range.length * 0.6 || !valid.some(x => Math.abs(x.t - t) < 0.15))
+        return null
+      return median(valid.map(x => x.v))
+    }
+    const start = around(r.a),
+      bottom = around(r.c)
+    if (start == null || bottom == null || start < 1) return null
+    const value = start - bottom
+    return { value, t: r.c, ok: value < 15 || bottom >= 100 }
+  })
+  const found = verdict(
+    ctx,
+    '무릎 간격',
+    result,
+    () => '확인한 반복에서 무릎 간격이 시작보다 크게 좁아지는 모습은 보이지 않았습니다.',
+    v =>
+      '최저점 부근의 무릎 간격이 시작보다 평균 ' +
+      round(v) +
+      '%p 좁아졌습니다. 무릎과 발끝의 방향을 함께 확인하세요.',
+    'info'
+  )
+  const missing = result.flatMap((r, i) => (r ? [] : [i]))
+  if (!found)
+    return {
+      level: 'info',
+      title: '정면 촬영 확인',
+      text: '양쪽 무릎과 발목을 함께 확인하기 어렵습니다. 정면에서 발까지 나오도록 찍어 보세요.',
+      reps: missing,
+      t: ctx.reps[0].c
+    }
+  if (missing.length) found.text += ' ' + missing.length + '회는 간격 측정을 보류했습니다.'
+  return found
+}
 const plans = {
+  frontSquat: { ecc: 'first', rules: [frontKnees] },
   squat: { ecc: 'first', rules: [squatDepth, squatTorso, squatHipsFirst, squatHeel] },
   deadlift: {
     ecc: 'second',
@@ -729,36 +789,103 @@ const plans = {
       sway(20)
     ]
   },
-  highrow: {
-    ecc: 'second',
-    rules: [
-      limit(
-        '당기는 범위',
-        'elbow',
-        'min',
-        v => v <= 95,
-        v => '팔꿈치가 ' + deg(v) + '까지 굽혀져 충분히 당깁니다.',
-        v => '팔꿈치가 ' + deg(v) + '까지만 굽혀집니다. 팔꿈치를 몸 뒤로 더 보내 보세요.'
-      ),
-      limit(
-        '돌려보내기',
-        'elbow',
-        'max',
-        v => v >= 150,
-        v => '돌아갈 때 팔이 ' + deg(v) + '까지 펴집니다.',
-        v => '돌아갈 때 팔이 ' + deg(v) + '까지만 펴집니다. 팔이 거의 펴질 때까지 돌려보내세요.'
-      ),
-      sway(15)
-    ]
-  },
+  highrow: { ecc: 'second', rules: [sway(15)] },
   custom: { rules: [] },
   hold: { rules: [holdSteady], steady: true }
+}
+
+// 당김 끝이 가려진 경우, 그 앞이나 뒤의 각도로 끝 자세를 대신 판정하지 않는다.
+// 복귀도 시작 자세가 아닌 실제 종료 지점만 사용한다.
+function highRowAngles(ctx) {
+  const findings = []
+  const missing = new Map()
+  for (const pull of [true, false]) {
+    const results = ctx.reps.map((r, i) => {
+      const t = pull ? r.c : r.e
+      const arm = ctx.stats[i]?.arm
+      const sides = arm === '양팔' ? [0, 1] : arm === '왼팔' ? [0] : arm === '오른팔' ? [1] : []
+      const section = ctx.segment(i).filter(f => Math.abs(f.t - t) <= Math.min(0.25, (r.e - r.a) * 0.2))
+      const measured = []
+      for (const side of sides) {
+        const values = section
+          .map(f => ({ t: f.t, angle: (side === ctx.side(i) ? f.m : motionRow(f, side)).elbow }))
+          .filter(f => Number.isFinite(f.angle))
+        if (
+          values.length < 2 ||
+          values.length < section.length * 0.5 ||
+          !values.some(f => Math.abs(f.t - t) <= 0.14)
+        )
+          break
+        measured.push(values.reduce((a, b) => ((pull ? a.angle < b.angle : a.angle > b.angle) ? a : b)))
+      }
+      if (!sides.length || measured.length !== sides.length) {
+        if (!missing.has(i)) missing.set(i, t)
+        return null
+      }
+      const { angle: value, t: at } = measured.reduce((a, b) =>
+        (pull ? a.angle > b.angle : a.angle < b.angle) ? a : b
+      )
+      return { value, t: at, ok: pull ? value <= 95 : value >= 150 }
+    })
+    const n = results.filter(Boolean).length
+    const finding = pull
+      ? verdict(
+          ctx,
+          '당기는 범위',
+          results,
+          v => '당김 끝에서 팔꿈치가 평균 ' + deg(v) + '까지 굽혀졌습니다.',
+          v => '팔꿈치 내각이 평균 ' + deg(v) + '였습니다. 당김 끝에서 팔꿈치 위치를 확인해 보세요.'
+        )
+      : verdict(
+          ctx,
+          '돌려보내기',
+          results,
+          v => '복귀할 때 팔이 평균 ' + deg(v) + '까지 펴졌습니다.',
+          v => '복귀할 때 팔이 평균 ' + deg(v) + '까지 펴졌습니다. 시작 자세와 나란히 비교해 보세요.'
+        )
+    if (finding) {
+      if (n < ctx.reps.length) finding.text = '측정 가능한 ' + n + '회 기준입니다. ' + finding.text
+      findings.push(finding)
+    }
+  }
+  if (missing.size) {
+    const reps = [...missing.keys()].sort((a, b) => a - b)
+    findings.push({
+      level: 'info',
+      title: '팔꿈치 확인 보류',
+      reps,
+      t: missing.get(reps[0]),
+      text:
+        ctx.reps.length +
+        '회 중 ' +
+        reps.length +
+        '회는 당김 끝이나 복귀 때 팔을 충분히 볼 수 없어 해당 각도 평가에서 제외했습니다. 손목과 팔꿈치가 겹치지 않는 쪽에서 찍어 보세요.'
+    })
+  }
+  return findings
+}
+
+// 한쪽 팔의 시작과 반대쪽 팔의 마지막을 비교하지 않는다.
+function armConsistency(ctx) {
+  const findings = []
+  for (const arm of ['왼팔', '오른팔', '양팔']) {
+    const ids = ctx.stats.flatMap((s, i) => (s.arm === arm ? [i] : []))
+    const result = romConsistency({ stats: ids.map(i => ctx.stats[i]), reps: ids.map(i => ctx.reps[i]) })
+    if (result)
+      findings.push({
+        ...result,
+        title: arm + ' 이동 폭 유지',
+        target: ids.at(-1),
+        reps: result.reps.map(i => ids[i])
+      })
+  }
+  return findings
 }
 
 const order = { warn: 0, info: 1, good: 2 }
 /**
  * 분석 결과에서 자세 피드백을 만든다.
- * @returns {{findings:Array<{level:'good'|'warn'|'info',title:string,text:string,reps:number[],t?:number}>,counts:{good:number,warn:number,info:number},note:string}}
+ * @returns {{findings:Array<{level:'good'|'warn'|'info',title:string,text:string,reps:number[],target?:number,t?:number}>,counts:{good:number,warn:number,info:number},note:string}}
  */
 export function coach({ exercise, signal, direction, frames, reps, stats, base }) {
   const plan = plans[exercise] || plans.custom
@@ -792,7 +919,8 @@ export function coach({ exercise, signal, direction, frames, reps, stats, base }
   }
   const findings = plan.rules.map(rule => rule(ctx)).filter(Boolean)
   if (!plan.steady) {
-    findings.push(romConsistency(ctx))
+    if (exercise === 'highrow') findings.push(...highRowAngles(ctx), ...armConsistency(ctx))
+    else findings.push(romConsistency(ctx))
     // 버티는 구간은 기본 설정(기준 관절·방향)을 그대로 쓸 때만 앞뒤를 알 수 있다.
     const standard =
       exercise === 'squat' || (signal === profiles[exercise]?.[1] && direction === profiles[exercise]?.[2])

@@ -3,6 +3,7 @@
 export const profiles = {
   squat: ['스쿼트 · 측면', 'knee', -1],
   highrow: ['하이로우 머신', 'pull', 1],
+  frontSquat: ['스쿼트 · 정면', 'y', 1],
   custom: ['모든 운동 · 직접 입력', 'auto', 0],
   hold: ['정적 자세 · 자유 동작', 'manual', 0],
   deadlift: ['데드리프트', 'hip', 1],

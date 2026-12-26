@@ -165,12 +165,15 @@ export function render(canvas, source, frame, frames, opt) {
     if (source.readyState >= 2) g.drawImage(source, 0, 0, w, h)
   } else mannequin(g, demoFrame(frame?.t || 0).p)
   const u = (opt.scale || 2) / z,
-    squat = !opt.exercise || opt.exercise === 'squat',
+    front = opt.exercise === 'frontSquat',
     upper =
       opt.exercise === 'highrow' ||
       ['elbow', 'shoulder', 'wristX', 'wristY', 'chest', 'manual'].includes(opt.key)
   if (opt.overlay && frame) {
-    if (opt.lines) {
+    if (opt.lines && front) {
+      if (good(p[25]) && good(p[26])) line(g, p[25], p[26], lime, 2 * u)
+      if (good(p[27]) && good(p[28])) line(g, p[27], p[28], blue, 2 * u)
+    } else if (opt.lines) {
       const k = p[(upper ? 11 : 25) + s],
         hip = p[23 + s]
       if (good(k)) line(g, { x: 0, y: k.y }, { x: w, y: k.y }, '#ffffff9a', u, true)
@@ -204,15 +207,17 @@ export function render(canvas, source, frame, frames, opt) {
       }
     }
     const m = motionRow(frame, s)
-    for (const [pt, n, dir] of upper
-      ? [
-          [p[13 + s], m.elbow, 1],
-          [p[23 + s], m.trunk, -1]
-        ]
-      : [
-          [p[25 + s], m.knee, 1],
-          [p[23 + s], m.hip, -1]
-        ]) {
+    for (const [pt, n, dir] of front
+      ? []
+      : upper
+        ? [
+            [p[13 + s], m.elbow, 1],
+            [p[23 + s], m.trunk, -1]
+          ]
+        : [
+            [p[25 + s], m.knee, 1],
+            [p[23 + s], m.hip, -1]
+          ]) {
       if (n == null) continue
       const x = clamp(pt.x + (dir === 1 ? 10 : -69) * u, -dx / z, (W - dx) / z - 58 * u),
         y = clamp(pt.y, 14 * u - dy / z, (H - dy) / z - 14 * u)

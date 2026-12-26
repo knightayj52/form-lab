@@ -1121,3 +1121,78 @@ footer {
   font-size: 12px;
   color: var(--muted);
 }
+.trendFilter {
+  margin: 6px 0 12px;
+  font-weight: 700;
+}
+.trendFilter select {
+  min-width: 0;
+  flex: 1;
+  text-overflow: ellipsis;
+}
+.progressChart {
+  border: 1px solid var(--line);
+  background: #101214;
+  border-radius: 14px;
+  padding: 12px;
+  margin: 4px 0 16px;
+}
+.series {
+  display: grid;
+  grid-template-columns: 74px 1fr;
+  gap: 6px;
+  align-items: center;
+  margin: 8px 0;
+  color: var(--lime);
+}
+.series:nth-of-type(2) {
+  color: #8cd9ff;
+}
+.series:nth-of-type(3) {
+  color: #ffcb77;
+}
+.series svg {
+  width: 100%;
+  height: auto;
+  max-height: 82px;
+  stroke: currentColor;
+  stroke-width: 2;
+  fill: currentColor;
+}
+.series span {
+  font-size: 13px;
+  color: #bfc6cf;
+}
+.series b {
+  display: block;
+  font-size: 19px;
+  color: #fff;
+  font-variant-numeric: tabular-nums;
+}
+.chartDates {
+  margin-left: 80px;
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: #bdc5cb;
+}
+.session {
+  overflow-wrap: anywhere;
+}
+#history {
+  overscroll-behavior: contain;
+}
+
+#plotBox .title {
+  flex-wrap: wrap;
+}
+#metric {
+  max-width: 100%;
+  min-width: 0;
+}
+#work .title {
+  flex-wrap: wrap;
+}
+.dual select {
+  max-width: 100%;
+}

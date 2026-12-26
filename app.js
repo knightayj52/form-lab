@@ -1,10 +1,11 @@
 // © 2026 영쌤클래스 · 교육용으로 제작 · 무단 복제·재배포 금지
 import { avg, clamp, nearest, sideOf, measure, restore, validRep, note } from './engine.js'
 import { detect, metrics } from './squat.js'
-import { timings, seekVideo, analyze, identity } from './media.js'
+import { openComparison } from './compare.js'
+import { timings, analyze, identity } from './media.js'
 import { icon, fmt, demoFrame, render, chart } from './draw.js'
 import { coach } from './coach.js'
-import { guideHtml, findingsHtml, historyHtml, trendText, esc } from './views.js'
+import { guideHtml, findingsHtml, historyGroups, historyPanel, groupKey, trendText, esc } from './views.js'
 import { keyOf, saveSession, listSessions, loadSession, deleteSession } from './store.js'
 const $ = id => document.getElementById(id),
   put = (id, txt) => ($(id).textContent = txt),
@@ -13,7 +14,7 @@ const click = (id, fn) => ($(id).onclick = fn),
   on = (id, state) => $(id).classList.toggle('on', state)
 const secs = x => fmt(x, 2, '초'),
   num = x => fmt(x, 2, ''),
-  px = x => fmt(x, 0, 'px')
+  px = x => fmt(relativeWidth(x, scale), 0, '%')
 const keys = ['a', 'b', 'c', 'd', 'e']
 const explain =
   '무릎은 고관절–무릎–발목, 고관절은 어깨–고관절–무릎, 발목은 무릎–발목–발끝의 화면상 내각입니다. 몸통은 어깨와 고관절을 잇는 선이 수직선과 이루는 각도입니다. 가동범위는 반복 중 무릎 최대 내각과 최소 내각의 차입니다. 픽셀 위치는 위에서 아래로 커집니다. MediaPipe 가시성 0.6 미만 또는 MoveNet 신뢰도 0.35 미만은 계산에서 제외합니다. 스페이스로 재생·정지, 좌우 방향키로 한 프레임씩 이동합니다.'
@@ -63,7 +64,7 @@ click('settings', () => {
       $('explain').textContent +
       '</p><p>' +
       note +
-      '</p><small>FORM LAB v0.7 · 로그인 없이 기기에서 처리됩니다. 분석 결과는 이 기기에만 저장됩니다.<br>© 2026 영쌤클래스 · 교육용으로 제작 · 무단 복제·재배포 금지</small>'
+      '</p><small>FORM LAB v0.7.1 · 로그인 없이 기기에서 처리됩니다. 분석 결과는 이 기기에만 저장됩니다.<br>© 2026 영쌤클래스 · 교육용으로 제작 · 무단 복제·재배포 금지</small>'
   )
   $('fps').onchange = e => {
     fps = clamp(+e.target.value || 25, 1, 240)
@@ -99,26 +100,30 @@ let state = null,
   pending = null, // 곧 저장할 기록
   saveTimer = 0
 import { profiles, signals } from './profiles.js'
-import { describe, cycles, summarize, motionRow, unit } from './motion.js'
+import { describe, cycles, summarize, motionRow, unit, torsoScale, relativeWidth } from './motion.js'
 import { recordVideo } from './movie.js'
-let key = 'knee',
+let scale = null,
+  key = 'knee',
   base = 0
+const front = () => state?.exercise === 'frontSquat'
 const squat = () => state?.exercise === 'squat',
   high = () => state?.exercise === 'highrow'
 const phaseNames = () =>
-  squat()
+  squat() || front()
     ? ['준비', '하강', '최저점', '상승', '기립']
     : high()
       ? ['준비', '당김', '당김 끝', '복귀', '완료']
       : ['시작', '진행', '기준점', '후반', '종료']
 const hint = k =>
-  k === 'squat'
-    ? '측면에서 전신과 발끝이 보이게 촬영하세요.'
-    : k === 'highrow'
-      ? '한 팔씩 또는 양팔로 당기는 동작을 분석합니다. 양손목과 어깨를 화면에 담으세요.'
-      : k === 'hold'
-        ? '유지 시간과 관절 움직임을 확인하고 원하는 구간을 표시하세요.'
-        : '관절과 이동 방향을 선택하거나 자동 분석을 사용하세요.'
+  k === 'frontSquat'
+    ? '정면에서 양쪽 무릎과 발목이 모두 보이게 촬영하세요.'
+    : k === 'squat'
+      ? '측면에서 전신과 발끝이 보이게 촬영하세요.'
+      : k === 'highrow'
+        ? '한 팔씩 또는 양팔로 당기는 동작을 분석합니다. 양손목과 어깨를 화면에 담으세요.'
+        : k === 'hold'
+          ? '유지 시간과 관절 움직임을 확인하고 원하는 구간을 표시하세요.'
+          : '관절과 이동 방향을 선택하거나 자동 분석을 사용하세요.'
 for (const id of ['sport', 'exercise'])
   for (const [k, [label]] of Object.entries(profiles)) $(id).add(new Option(label, k))
 for (const [k, label] of Object.entries(signals)) $('signal').add(new Option(label, k))
@@ -132,11 +137,11 @@ const config = exercise => ({
   exercise,
   signal: profiles[exercise][1],
   direction: profiles[exercise][2],
-  autoSide: !['highrow', 'squat'].includes(exercise),
+  autoSide: !['highrow', 'squat', 'frontSquat'].includes(exercise),
   customName: ''
 })
 const metricName = () => (high() ? '손목 세로' : signals[key])
-const valueText = n => fmt(n, 0, unit(key))
+const valueText = n => (unit(key) === 'px' ? px(n) : fmt(n))
 const defaultJoint = () =>
   squat()
     ? 25 + base
@@ -145,7 +150,8 @@ const defaultJoint = () =>
       : ({ knee: 25, hip: 23, y: 23, footY: 27, footX: 27, trunk: 11, chest: 11, shoulder: 13 }[key] || 15) +
         base
 const getTitle = () => state.customName.trim() || profiles[state.exercise][0]
-const generic = () => !squat() && !high()
+const generic = () => !squat() && !high() && !front()
+$('metric').add(new Option('무릎 간격 / 발목 간격 %', 'spacing'))
 function sync() {
   $('exercise').value = state.exercise
   $('customName').hidden = !['custom', 'hold'].includes(state.exercise)
@@ -157,13 +163,16 @@ function sync() {
   $('signal').value = state.signal
   put('workTitle', getTitle())
   for (const option of $('metric').options)
-    option.hidden =
-      option.value === 'pull'
-        ? !high()
-        : squat() &&
-          ['left', 'right', 'wristY', 'elbow', 'wristX', 'footY', 'footX', 'chest', 'shoulder'].includes(
-            option.value
-          )
+    option.hidden = front()
+      ? !['spacing', 'y'].includes(option.value)
+      : option.value === 'spacing'
+        ? true
+        : option.value === 'pull'
+          ? !high()
+          : squat() &&
+            ['left', 'right', 'wristY', 'elbow', 'wristX', 'footY', 'footX', 'chest', 'shoulder'].includes(
+              option.value
+            )
   put(
     'configHelp',
     hint(state.exercise) +
@@ -173,23 +182,32 @@ function sync() {
   )
   put(
     'explain',
-    squat()
-      ? explain
-      : '팔꿈치는 어깨–팔꿈치–손목, 어깨는 고관절–어깨–팔꿈치의 화면상 내각입니다. 손목이 겹치거나 팔이 짧게 투영되면 팔꿈치 각도를 숨깁니다. 몸통은 어깨와 고관절을 잇는 선의 수직선 대비 기울기입니다. ' +
+    front()
+      ? '양쪽 골반의 평균 높이로 반복을 나눕니다. 정면 무릎 간격은 발목 간격을 100%로 환산합니다. 시작에 비해 15%p 이상 좁아지고 100% 미만인 장면을 참고로 표시합니다.'
+      : squat()
+        ? explain
+        : '팔꿈치는 어깨–팔꿈치–손목, 어깨는 고관절–어깨–팔꿈치의 화면상 내각입니다. 손목이 겹치거나 팔이 짧게 투영되면 팔꿈치 각도를 숨깁니다. 몸통은 어깨와 고관절을 잇는 선의 수직선 대비 기울기입니다. ' +
           (high()
             ? '위쪽 손목의 세로 좌표로 당김과 복귀를 검출하고, 좌우 손목 이동 폭으로 사용한 팔을 추정합니다. '
             : '') +
           '이동 폭은 분석 구간의 최댓값과 최솟값의 차이입니다. 몸통 변화는 기울기의 10~90 백분위 차이입니다. 낮은 신뢰도는 수치에서 제외합니다. 스페이스로 재생하고 방향키로 프레임을 이동하세요.'
   )
+  put(
+    'explain',
+    $('explain').textContent +
+      ' 이동 폭과 하강량은 화면에서 어깨와 고관절 사이의 대표 길이를 100%로 봅니다. 촬영 방향과 원근에 따라 차이가 납니다. 그래프의 원본 위치는 픽셀 단위입니다.'
+  )
   $('trace').checked = !squat()
   $('joint').value = squat() ? '26' : '15'
-  $('metric').value = squat()
-    ? 'knee'
-    : state.signal === 'manual'
-      ? 'trunk'
-      : state.signal === 'auto'
-        ? 'elbow'
-        : state.signal
+  $('metric').value = front()
+    ? 'spacing'
+    : squat()
+      ? 'knee'
+      : state.signal === 'manual'
+        ? 'trunk'
+        : state.signal === 'auto'
+          ? 'elbow'
+          : state.signal
   $('player').classList.toggle('portrait', state.id.height > state.id.width)
 }
 function compute() {
@@ -210,7 +228,7 @@ function recalculate() {
   selected = 0
   segment = null
   loop = false
-  $('metric').value = key === 'manual' ? 'trunk' : key
+  $('metric').value = front() ? 'spacing' : key === 'manual' ? 'trunk' : key
   $('joint').value = String(defaultJoint())
 }
 function configure(changes) {
@@ -230,6 +248,7 @@ $('exercise').onchange = e => configure(config(e.target.value))
 $('customName').oninput = e => {
   state.customName = e.target.value
   put('workTitle', getTitle())
+  if (state.frames.length) persist(summaryOf())
 }
 $('signal').onchange = e => configure({ signal: e.target.value, direction: 0 })
 $('direction').onchange = e => configure({ direction: +e.target.value })
@@ -263,8 +282,7 @@ function details(r) {
   return (
     (r.arm ? r.arm + ' · ' : '') +
     (key === 'manual' ? '구간 길이 ' + secs(r.total) : metricName() + ' 변화 폭 ' + valueText(r.rom)) +
-    '<br>몸통 기울기 변화 ' +
-    fmt(r.sway) +
+    (front() ? '' : '<br>몸통 기울기 변화 ' + fmt(r.sway)) +
     ' · 전체 ' +
     secs(r.total)
   )
@@ -302,12 +320,23 @@ function motionSummary() {
     '<h3>세트 요약</h3><div class="stats">' +
     cells.map(([a, b]) => '<div><small>' + a + '</small><b>' + b + '</b></div>').join('') +
     '</div><p class="green">' +
-    (high() ? groups : manual ? '직접 표시' : (base ? '오른쪽' : '왼쪽') + ' 기준') +
+    (front()
+      ? '정면 · 양쪽 골반 기준'
+      : high()
+        ? groups
+        : manual
+          ? '직접 표시'
+          : (base ? '오른쪽' : '왼쪽') + ' 기준') +
     '</p><small>' +
     metricName() +
     ' · ' +
     (state.method === 'MoveNet CPU' ? 'MoveNet CPU' : 'MediaPipe') +
     '<br>' +
+    (unit(key) === 'px'
+      ? scale
+        ? '몸통 길이 = 100% · '
+        : '몸통이 가려져 이동 폭을 계산하지 못했습니다. '
+      : '') +
     (high()
       ? '가까이 겹친 손목은 팔꿈치 각도 비교에서 제외합니다.'
       : manual
@@ -331,7 +360,7 @@ function motionFeedback(a, b) {
   return (
     diff +
     ' ' +
-    (a.rom == null || b.rom == null
+    (a.rom == null || b.rom == null || (unit(key) === 'px' && !scale)
       ? '가림으로 변화 폭 비교를 보류합니다.'
       : metricName() + ' 변화 폭은 ' + valueText(a.rom) + '에서 ' + valueText(b.rom) + '로 바뀌었습니다.')
   )
@@ -438,7 +467,7 @@ async function load(file) {
     if (!isFinite(video.duration) || video.duration < 0.1 || !video.videoWidth) throw Error()
     const table = await timings(file, video.duration).catch(() => null)
     const id = await identity(file, video)
-    flush()
+    await flush()
     reset(
       {
         name: file.name,
@@ -624,19 +653,28 @@ function draw() {
   const items = squat()
     ? ['무릎', '고관절', '발목', '몸통 기울기']
     : ['팔꿈치', '어깨', '무릎', '몸통 기울기']
-  html(
-    'angles',
-    items
-      .map(
-        (k, i) =>
-          '<div><small>' +
-          k +
-          '</small><b>' +
-          fmt((squat() ? [m.knee, m.hip, m.ankle, m.trunk] : [m.elbow, m.shoulder, m.knee, m.trunk])[i]) +
-          '</b></div>'
-      )
-      .join('')
-  )
+  if (front()) {
+    const row = near && !busy ? rows[nearest(rows, near.t)] : null
+    html(
+      'angles',
+      '<div style="grid-column:span 2"><small>발목 대비 무릎 간격</small><b>' +
+        fmt(row?.spacing, 0, '%') +
+        '</b></div><div style="grid-column:span 2"><small>기준</small><b>발목 100%</b></div>'
+    )
+  } else
+    html(
+      'angles',
+      items
+        .map(
+          (k, i) =>
+            '<div><small>' +
+            k +
+            '</small><b>' +
+            fmt((squat() ? [m.knee, m.hip, m.ankle, m.trunk] : [m.elbow, m.shoulder, m.knee, m.trunk])[i]) +
+            '</b></div>'
+        )
+        .join('')
+    )
   $('scrub').value = time
   put('clock', num(time) + ' / ' + num(state.id.duration) + 's')
   on('zoom', zoom)
@@ -964,7 +1002,7 @@ function list() {
           '<br>골반 하강 ' +
           px(r.dy) +
           ' · 평균 상승 속도 ' +
-          fmt(r.velocity, 0, 'px/s')
+          fmt(relativeWidth(r.velocity, scale), 0, '%/s')
         : details(r)) +
       '</small><div class="row"><button id="modify">경계 수정</button><button id="split">분할</button><button id="merge">다음과 병합</button><button id="remove">삭제</button></div>'
   )
@@ -1100,7 +1138,7 @@ function coaching(i, j) {
     ', ' +
     fmt(b.min) +
     '입니다. 골반 하강량 변화는 ' +
-    delta(b.dy - a.dy, 0, 'px') +
+    (scale ? delta(relativeWidth(b.dy - a.dy, scale), 0, '%p') : '측정 불가') +
     ', 상승 시간 변화는 ' +
     delta(b.up - a.up, 2, '초') +
     '입니다. 다음 세트에서는 두 최저점의 깊이가 의도한 범위에 들어오는지 확인하세요.'
@@ -1109,6 +1147,7 @@ function coaching(i, j) {
 function refresh() {
   const { frames, reps, side } = state
   const found = compute()
+  scale = torsoScale(frames)
   issues = found.issues
   stats = reps.map(r => (squat() ? metrics(rows, r) : summarize(rows, r, key)))
   report = coach({ ...state, stats, base })
@@ -1167,7 +1206,7 @@ function refresh() {
     .forEach((b, i) => (b.onclick = () => jump(issues[i].t)))
   const current = summaryOf()
   const trend = trendText(
-    sessions.find(x => x.exercise === state.exercise && x.key !== current.key && x.when <= current.when),
+    sessions.find(x => groupKey(x) === groupKey(current) && x.key !== current.key && x.when <= current.when),
     current
   )
   html(
@@ -1196,12 +1235,17 @@ function refresh() {
     .forEach(button => {
       button.onclick = () => {
         const finding = report.findings[+button.dataset.f]
-        const i = finding.reps[0]
-        if (i == null || !state.reps[i]) return
+        const i =
+          finding.target ??
+          finding.reps[0] ??
+          (Number.isFinite(finding.t)
+            ? state.reps.findIndex(r => r.a <= finding.t && r.e >= finding.t)
+            : stats.length - 1)
+        if (!state.reps[i]) return
         selected = i
         segment = [state.reps[i].a, state.reps[i].e]
         list()
-        jump(finding.t ?? state.reps[i].c, true)
+        jump(finding.t ?? (finding.title === '돌려보내기' ? state.reps[i].e : state.reps[i].c), true)
         if ($('player').getBoundingClientRect().bottom < 160) $('player').scrollIntoView({ block: 'start' })
       }
     })
@@ -1222,88 +1266,36 @@ function compare(first = 0, last = stats.length - 1) {
         state ? view('work') : choose()
       })
     )
-  open(
-    squat() ? '최저점 비교' : '기준 장면 비교',
-    [0, 1]
-      .map(
-        n =>
-          '<div><select aria-label="비교 반복 ' +
-          (n + 1) +
-          '" id="sel' +
-          n +
-          '">' +
-          stats.map((_, i) => '<option value="' + i + '">' + (i + 1) + '회</option>').join('') +
-          '</select><canvas id="shot' +
-          n +
-          '" width="400" height="340"></canvas><div id="detail' +
-          n +
-          '"></div><button id="see' +
-          n +
-          '">구간 재생</button></div>'
-      )
-      .join('') + '<p id="diff"></p>',
-    true
-  )
-  $('sel0').value = first
-  $('sel1').value = last
-  function update(n) {
-    const i = +$('sel' + n).value,
-      r = stats[i],
-      f = state.frames[nearest(state.frames, r.c)],
-      canvas = $('shot' + n)
-    const paint = src => {
-      if (canvas.isConnected && i === +$('sel' + n).value)
-        render(canvas, src, f, state.frames, {
-          ...options(),
-          side: active(r.c).side,
-          joint: high() ? 15 + active(r.c).side : +$('joint').value,
-          anchor: null,
-          overlay: true,
-          zoom: false,
-          lines: true
-        })
-    }
-    if (v) {
-      const video = document.createElement('video')
-      video.muted = true
-      video.playsInline = true
-      video.onloadeddata = async () => {
-        video.onloadeddata = null
-        try {
-          await seekVideo(video, r.c)
-          paint(video)
-        } catch {
-          put('diff', '장면을 열지 못했습니다. 구간 재생으로 확인하세요.')
-        }
-      }
-      video.src = url
-      video.load()
-    } else paint(null)
-    html(
-      'detail' + n,
-      !squat()
-        ? details(r)
-        : '<b>최소 내각 ' +
-            fmt(r.min) +
-            '</b><p>하강량 ' +
-            px(r.dy) +
-            '<br>상승 ' +
-            secs(r.up) +
-            '<br>전체 ' +
-            secs(r.total) +
-            '</p>'
-    )
-    click('see' + n, () => {
+  openComparison({
+    first,
+    last,
+    stats,
+    frames: state.frames,
+    url: v ? url : null,
+    isSquat: squat() || front(),
+    isRow: high(),
+    open,
+    options,
+    active,
+    coaching,
+    details: r =>
+      squat()
+        ? '<b>최소 내각 ' +
+          fmt(r.min) +
+          '</b><p>하강량 ' +
+          px(r.dy) +
+          '<br>상승 ' +
+          secs(r.up) +
+          '<br>전체 ' +
+          secs(r.total) +
+          '</p>'
+        : details(r),
+    play: i => {
       modal.close()
       view('work')
       review(i, true)
-    })
-    put('diff', coaching(+$('sel0').value, +$('sel1').value))
-  }
-  for (const n of [0, 1]) {
-    $('sel' + n).onchange = () => update(n)
-    update(n)
-  }
+    }
+  })
 }
 click('compare', () => compare())
 click('compareNav', () => compare())
@@ -1319,10 +1311,10 @@ function summaryOf() {
     title: getTitle(),
     exercise: state.exercise,
     signal: key,
-    unit: squat() ? '°' : unit(key),
+    unit: unit(key) === 'px' ? '%' : '°',
     reps: stats.length,
     avgTotal: mean('total'),
-    avgRom: mean('rom'),
+    avgRom: unit(key) === 'px' ? relativeWidth(mean('rom'), scale) : mean('rom'),
     counts: report.counts,
     findings: report.findings.map(({ level, title, text }) => ({ level, title, text })),
     method: state.method || 'MediaPipe'
@@ -1370,6 +1362,9 @@ const loadSessions = () =>
     .catch(() => (sessions = []))
 loadSessions()
 addEventListener('pagehide', flush)
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) flush()
+})
 function applyRecord(data) {
   Object.assign(state, data)
   history = []
@@ -1381,7 +1376,7 @@ function applyRecord(data) {
   sync()
   compute()
   $('joint').value = String(defaultJoint())
-  $('metric').value = key === 'manual' ? 'trunk' : key
+  $('metric').value = front() ? 'spacing' : key === 'manual' ? 'trunk' : key
   modal.close()
   view('work')
   jump(state.reps[0]?.c ?? state.lo)
@@ -1389,33 +1384,45 @@ function applyRecord(data) {
 async function record() {
   await flush()
   await loadSessions()
+  let chosen = (state && sessions.find(s => s.key === keyOf(state.id))) || sessions[0]
+  let filter = chosen ? groupKey(chosen) : null
   open(
     '운동 기록',
-    '<p>분석이 끝나면 결과가 이 기기에 자동으로 쌓입니다. 영상 원본은 저장하지 않으며, 같은 영상을 다시 열면 분석이 그대로 복원됩니다.</p><div id="history">' +
-      historyHtml(sessions) +
+    '<p>분석이 끝나면 결과가 이 기기에 자동으로 쌓입니다. 영상 원본은 저장하지 않으며, 같은 영상을 다시 열면 분석이 그대로 복원됩니다.</p><div id="historyPanel">' +
+      historyPanel(sessions, filter) +
       '</div><details><summary>파일로 내보내기·가져오기</summary><p>다른 기기로 옮기거나 따로 보관할 때 JSON 파일을 사용합니다. 가져오려면 같은 영상을 먼저 여세요.</p><div class="row"><button id="export">기록 내보내기</button><button id="restore">기록 가져오기</button></div></details><button id="choose" class="cta wide">영상 선택</button><p id="error" class="fail"></p>'
   )
   $('export').disabled = !state?.frames.length
   $('restore').disabled = !state
-  $('history')
-    .querySelectorAll('[data-del]')
-    .forEach(button => {
-      button.onclick = async () => {
-        if (!confirm('이 기록을 기기에서 삭제할까요? 되돌릴 수 없습니다.')) return
-        await deleteSession(button.dataset.del).catch(() => {})
-        await loadSessions()
-        button.closest('details').remove()
-        if (!sessions.length) html('history', historyHtml(sessions))
-      }
-    })
+  const panel = $('historyPanel')
+  panel.onchange = e => {
+    if (e.target.id !== 'trendFilter') return
+    chosen = historyGroups(sessions)[+e.target.value]
+    filter = chosen ? groupKey(chosen) : null
+    html('historyPanel', historyPanel(sessions, filter))
+  }
+  panel.onclick = async e => {
+    const button = e.target.closest('[data-del]')
+    if (!button || !confirm('이 기록을 기기에서 삭제할까요? 되돌릴 수 없습니다.')) return
+    try {
+      await deleteSession(button.dataset.del)
+      await loadSessions()
+      if (!sessions.some(s => groupKey(s) === filter)) filter = null
+      if (panel.isConnected) html('historyPanel', historyPanel(sessions, filter))
+    } catch {
+      if (panel.isConnected) put('error', '기록을 삭제하지 못했습니다. 다시 시도하세요.')
+    }
+  }
   click('choose', choose)
   click('restore', () => $('json').click())
   click('export', () => {
     const data = {
       version: 'form-lab/0.7',
-      view: squat() ? 'side' : 'unspecified',
+      view: front() ? 'front' : squat() ? 'side' : 'unspecified',
       ...state,
       stats,
+      torsoPixels: scale,
+      summary: summaryOf(),
       note,
       coaching: coaching(0, stats.length - 1),
       feedback: report.findings,

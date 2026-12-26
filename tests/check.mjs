@@ -1,3 +1,4 @@
+// © 2026 영쌤클래스 · 교육용으로 제작 · 무단 복제·재배포 금지
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { measure, angle, restore, pick, good, validRep, nearest, sideOf } from '../engine.js'
@@ -322,4 +323,175 @@ test('records: 0.7 accepted, duration tolerance, history markup escapes names', 
     /반복 5 → 8회, 고칠 점 2 → 1개, 평균 가동범위 90° → 101°/
   )
   assert.equal(trendText(undefined, item), '')
+})
+
+// v0.7.1 · 가림, 촬영 배율, 기록 추이와 정면 보기
+import { torsoScale, relativeWidth, kneeSpacing } from '../motion.js'
+import { groupKey, historyPanel, seriesFor, trendHtml } from '../views.js'
+import { comparisonFrame } from '../compare.js'
+test('high row excludes a hidden pull even with visible earlier angles', () => {
+  const f = curlSet()
+  const r = { a: 0, b: 1.5, c: 1.5, d: 1.5, e: 3 }
+  const input = { exercise: 'highrow', frames: f, reps: [r], stats: [{ arm: '왼팔' }], base: 0 }
+  assert.ok(byTitle(coach(input), '당기는 범위'))
+  for (const v of f) if (Math.abs(v.t - 1.5) < 0.3) v.p[15].v = 0
+  const out = coach(input)
+  assert.equal(byTitle(out, '당기는 범위'), undefined)
+  assert.equal(byTitle(out, '팔꿈치 확인 보류').t, 1.5)
+  assert.equal(byTitle(out, '돌려보내기').level, 'good')
+  assert.equal(out.counts.warn, 0)
+})
+test('high row judges the actual return, not setup or the opposite arm', () => {
+  const f = curlSet()
+  const r = { a: 0, b: 1.5, c: 1.5, d: 1.5, e: 3 }
+  for (const v of f) if (v.t > 2.6) v.p[15].v = 0
+  const input = { exercise: 'highrow', frames: f, reps: [r], stats: [{ arm: '왼팔' }], base: 0 }
+  assert.equal(byTitle(coach(input), '돌려보내기'), undefined)
+  assert.equal(byTitle(coach(input), '팔꿈치 확인 보류').t, 3)
+  input.stats[0].arm = '양팔'
+  assert.equal(byTitle(coach(input), '당기는 범위'), undefined)
+})
+test('high row keeps ranges per arm and maps warnings to video indices', () => {
+  const stats = [100, 60, 100, 60, 100, 40].map((rom, i) => ({ rom, arm: i % 2 ? '오른팔' : '왼팔' }))
+  const reps = stats.map((_, i) => ({ a: i * 2, c: i * 2 + 1, e: i * 2 + 2 }))
+  const out = coach({ exercise: 'highrow', frames: curlSet(), reps, stats, base: 0 })
+  assert.equal(byTitle(out, '왼팔 이동 폭 유지').level, 'good')
+  assert.equal(byTitle(out, '왼팔 이동 폭 유지').target, 4)
+  assert.deepEqual(byTitle(out, '오른팔 이동 폭 유지').reps, [5])
+  assert.equal(byTitle(out, '오른팔 이동 폭 유지').t, 11)
+})
+test('the warning threshold includes exactly one third', () => {
+  const stats = [16, 5, 5].map(sway => ({ sway, arm: '왼팔' }))
+  const reps = stats.map((_, i) => ({ a: i * 3, c: i * 3 + 1.5, e: i * 3 + 3 }))
+  assert.equal(
+    byTitle(coach({ exercise: 'highrow', frames: curlSet(), reps, stats, base: 0 }), '상체 고정').level,
+    'warn'
+  )
+})
+test('relative width is invariant to camera scale and refuses weak or zero torsos', () => {
+  const f = curlSet()
+  const larger = structuredClone(f)
+  for (const v of larger)
+    for (const p of Object.values(v.p)) {
+      p.x *= 2
+      p.y *= 2
+    }
+  assert.equal(relativeWidth(100, torsoScale(f)), 50)
+  assert.equal(relativeWidth(200, torsoScale(larger)), 50)
+  for (const v of f.slice(0, 65)) v.p[11].v = 0.1
+  assert.equal(torsoScale(f), null)
+  assert.equal(relativeWidth(10, null), null)
+  assert.equal(relativeWidth(null, 20), null)
+  assert.equal(relativeWidth(20, 0), null)
+})
+function frontSet(shrink = 0) {
+  return Array.from({ length: 91 }, (_, i) => {
+    const t = i / 10,
+      x = (1 - Math.cos((t * 2 * Math.PI) / 3)) / 2,
+      p = {}
+    for (const s of [0, 1]) {
+      const sign = s ? 1 : -1
+      p[11 + s] = point(300 + sign * 65, 110 + 120 * x)
+      p[23 + s] = point(300 + sign * 45, 300 + 120 * x)
+      p[25 + s] = point(300 + sign * (80 - shrink * x), 470)
+      p[27 + s] = point(300 + sign * 80, 650)
+    }
+    return { t, p }
+  })
+}
+test('frontal squat detects three hip cycles and compares knee spacing to setup', () => {
+  const f = frontSet(25)
+  assert.equal(kneeSpacing(f[0].p), 100)
+  assert.equal(
+    cycles(describe({ exercise: 'frontSquat', frames: f, side: 0, signal: 'y' }).rows, 'y', 1, 900).reps
+      .length,
+    3
+  )
+  const alert = byTitle(review(f, 'frontSquat', 'y', 1), '무릎 간격')
+  assert.equal(alert.level, 'info')
+  assert.deepEqual(alert.reps, [0, 1, 2])
+  assert.ok(Math.abs(alert.t - 1.5) < 0.2)
+  assert.equal(byTitle(review(frontSet(), 'frontSquat', 'y', 1), '무릎 간격').level, 'good')
+})
+test('front view ignores occluded ankles and overlapping side views', () => {
+  const f = frontSet(30)
+  for (const v of f) v.p[28].x = v.p[27].x
+  assert.equal(kneeSpacing(f[0].p), null)
+  assert.ok(byTitle(review(f, 'frontSquat', 'y', 1), '정면 촬영 확인'))
+  const p = frontSet()[0].p
+  p[27].v = 0.1
+  assert.equal(kneeSpacing(p), null)
+})
+const session = (when, unit = '%', title = '로우') => ({
+  when,
+  saved: '',
+  exercise: 'custom',
+  title,
+  signal: 'wristY',
+  unit,
+  avgRom: 100 + when,
+  reps: 5,
+  counts: { warn: 1, good: 1, info: 0 },
+  findings: [],
+  key: 'item' + when
+})
+test('graphs sort by date, separate names and signals, and leave legacy pixels blank', () => {
+  const current = session(3)
+  const data = [
+    current,
+    session(4, '%', '다른 운동'),
+    session(1),
+    session(2, 'px'),
+    { ...session(0), signal: 'wristX' }
+  ]
+  const { series, list } = seriesFor(data, current)
+  assert.deepEqual(
+    list.map(s => s.when),
+    [1, 2, 3]
+  )
+  assert.deepEqual(series[1][2], [101, null, 103])
+  assert.equal(series.length, 3)
+  assert.equal(trendText(data[1], current), '')
+  assert.doesNotMatch(trendText(data[3], current), /이동 폭/)
+  assert.match(trendText(data[2], current), /101% → 103%/)
+  assert.equal(
+    seriesFor(
+      Array.from({ length: 15 }, (_, i) => session(i)),
+      current
+    ).list.length,
+    10
+  )
+})
+test('history filters escape user names, mark unassessed warnings and handle one record', () => {
+  const a = session(1, '%', '<img src=x>'),
+    b = { ...a, when: 2, counts: { good: 0, warn: 0, info: 1 } }
+  assert.match(trendHtml([a], a), /2개/)
+  assert.deepEqual(seriesFor([a, b], a).series[2][2], [1, null])
+  const html = historyPanel([a, b], groupKey(a))
+  assert.ok(!html.includes('<img') && html.includes('&lt;img') && html.includes('<svg'))
+})
+test('compare cannot paint a distant landmark frame over a video gap', () => {
+  assert.equal(comparisonFrame([], 1), null)
+  assert.equal(comparisonFrame(frames, 1.02), frames[12])
+  assert.equal(comparisonFrame(frames.slice(0, 2), 1), null)
+})
+
+test('positive feedback opens the measured arm even when a different arm finishes the set', () => {
+  const reps = [0, 3].map(a => ({ a, b: a + 1.5, c: a + 1.5, d: a + 1.5, e: a + 3 }))
+  const out = coach({
+    exercise: 'highrow',
+    frames: curlSet(),
+    reps,
+    stats: [{ arm: '왼팔' }, { arm: '오른팔' }],
+    base: 0
+  })
+  for (const [title, time] of [
+    ['당기는 범위', 1.5],
+    ['돌려보내기', 3]
+  ]) {
+    const finding = byTitle(out, title)
+    assert.equal(finding.target, 0)
+    assert.equal(finding.t, time)
+    assert.deepEqual(finding.reps, [])
+  }
 })

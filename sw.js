@@ -1,6 +1,6 @@
 // © 2026 영쌤클래스 · 교육용으로 제작 · 무단 복제·재배포 금지
 const prefix = 'form-lab-shell-',
-  cacheName = prefix + '070a'
+  cacheName = prefix + '071a'
 const shell = [
   '',
   'index.html',
@@ -19,6 +19,7 @@ const shell = [
   'motion.js',
   'movie.js',
   'coach.js',
+  'compare.js',
   'views.js',
   'store.js'
 ].map(x => new URL(x, self.registration.scope).href)

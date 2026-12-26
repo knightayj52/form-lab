@@ -66,11 +66,16 @@ export function describe(state) {
     key = 'pull'
     base = side
   }
-  const rows = both.map(pair => {
+  const rows = both.map((pair, i) => {
     const left = pair[0].wristY,
       right = pair[1].wristY
     const pull = left == null ? right : right == null ? left : Math.min(left, right)
-    return { ...pair[base], left, right, pull, pair }
+    const row = { ...pair[base], left, right, pull, pair }
+    if (exercise === 'frontSquat') {
+      row.y = pair.every(m => Number.isFinite(m.y)) ? avg(pair.map(m => m.y)) : null
+      row.spacing = kneeSpacing(frames[i].p)
+    }
+    return row
   })
   return { rows, base, key }
 }
@@ -172,4 +177,46 @@ export function summarize(rows, r, key) {
   const sway =
     angles.length >= 3 && angles.length >= range.length * 0.75 ? q(angles, 0.9) - q(angles, 0.1) : null
   return { ...r, arm, rom, sway, down: r.b - r.a, hold: r.d - r.b, up: r.e - r.d, total: r.e - r.a }
+}
+
+// 세트 중 신뢰 가능한 같은 쪽 어깨와 고관절의 거리를 구한다.
+// 한 프레임에서 양쪽이 보이면 평균, 세트 전체에서는 중앙값을 사용한다.
+export function torsoScale(frames) {
+  const lengths = []
+  for (const { p } of frames) {
+    const size = avg(
+      [0, 1].flatMap(s => {
+        const a = p[11 + s],
+          b = p[23 + s]
+        if (!good(a) || !good(b)) return []
+        const d = distance(a, b)
+        return d > 1 ? [d] : []
+      })
+    )
+    if (Number.isFinite(size)) lengths.push(size)
+  }
+  if (lengths.length < 3 || lengths.length < frames.length * 0.6) return null
+  lengths.sort((a, b) => a - b)
+  return (lengths[Math.floor(lengths.length / 2)] + lengths[Math.floor((lengths.length - 1) / 2)]) / 2
+}
+export function relativeWidth(value, scale) {
+  return Number.isFinite(value) && Number.isFinite(scale) && scale > 0 ? (value * 100) / scale : null
+}
+
+// 정면 안에서 보이는 가로 간격. 발목이 겹치거나 양쪽 관절 순서가 바뀐 프레임은 비운다.
+export function kneeSpacing(p) {
+  if (![23, 24, 25, 26, 27, 28].every(i => good(p[i]))) return null
+  const feet = p[28].x - p[27].x,
+    knees = p[26].x - p[25].x,
+    hips = p[24].x - p[23].x
+  const leg = avg([0, 1].map(s => distance(p[23 + s], p[25 + s]) + distance(p[25 + s], p[27 + s])))
+  if (
+    leg < 2 ||
+    Math.abs(feet) < leg * 0.2 ||
+    Math.abs(hips) < leg * 0.1 ||
+    feet * hips <= 0 ||
+    feet * knees < 0
+  )
+    return null
+  return (knees / feet) * 100
 }
