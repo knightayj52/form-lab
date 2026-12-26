@@ -1,118 +1,174 @@
-import {angle,good,measure,avg,distance} from './engine.js'
+import { angle, good, measure, avg, distance } from './engine.js'
 
-import {profiles,signals} from './profiles.js'
-export const unit=k=>['pull','wristX','wristY','y','footY','footX','chest'].includes(k)?'px':'°'
-const q=(arr,f)=>[...arr].sort((a,b)=>a-b)[Math.round((arr.length-1)*f)]
-const coord=(p,k='y')=>good(p)?p[k]:null
-export function motionRow(f,s){
- const p=f.p,w=p[15+s],other=p[16-s],el=p[13+s],sh=p[11+s]
- const torso=good(sh)&&good(p[23+s])?distance(sh,p[23+s]):0
- const overlap=!!(good(w)&&good(other)&&distance(w,other)<.22*torso)
- const hidden=overlap||!!(good(el)&&good(sh)&&good(w)&&Math.min(distance(w,el),distance(sh,el))<.27*torso)
- return {...measure(f,s),hidden,elbow:hidden?null:angle(sh,el,w),shoulder:angle(p[23+s],sh,el),
- wristY:coord(w),wristX:coord(w,'x'),footY:coord(p[27+s]),footX:coord(p[27+s],'x'),chest:coord(sh),overlap}
-}
-export function describe(state){
- const {frames,exercise,side}=state
- const high=exercise==='highrow'
- const both=frames.map(f=>[motionRow(f,0),motionRow(f,1)])
- const signal=state.signal||profiles[exercise][1]
- const choose=(k,s)=>{
-  const a=both.map(r=>r[s][k]).filter(Number.isFinite)
-  if(a.length<5)return 0
-  const amplitude=q(a,.91)-q(a,.09)
-  const noise=q(a.slice(1).map((v,i)=>Math.abs(v-a[i])),.5)
-  const scale=unit(k)==='°'?100:state.id.height*.28
-  return amplitude/(scale+noise*5)*(a.length/frames.length)
- }
- let key=signal
- let base=side
- if(signal==='auto'||state.autoSide){
-  const candidates=signal==='auto'?Object.keys(signals).filter(k=>!['manual','auto'].includes(k)):[signal]
-  let best=-1
-  for(const k of candidates)for(const s of state.autoSide?[0,1]:[side]){
-   const score=choose(k,s)
-   if(score>best){base=s;key=k;best=score}
+import { profiles, signals } from './profiles.js'
+export const unit = k =>
+  ['pull', 'wristX', 'wristY', 'y', 'footY', 'footX', 'chest'].includes(k) ? 'px' : '°'
+const q = (arr, f) => [...arr].sort((a, b) => a - b)[Math.round((arr.length - 1) * f)]
+const coord = (p, k = 'y') => (good(p) ? p[k] : null)
+export function motionRow(f, s) {
+  const p = f.p,
+    w = p[15 + s],
+    other = p[16 - s],
+    el = p[13 + s],
+    sh = p[11 + s]
+  const torso = good(sh) && good(p[23 + s]) ? distance(sh, p[23 + s]) : 0
+  const overlap = !!(good(w) && good(other) && distance(w, other) < 0.22 * torso)
+  const hidden =
+    overlap ||
+    !!(good(el) && good(sh) && good(w) && Math.min(distance(w, el), distance(sh, el)) < 0.27 * torso)
+  return {
+    ...measure(f, s),
+    hidden,
+    elbow: hidden ? null : angle(sh, el, w),
+    shoulder: angle(p[23 + s], sh, el),
+    wristY: coord(w),
+    wristX: coord(w, 'x'),
+    footY: coord(p[27 + s]),
+    footX: coord(p[27 + s], 'x'),
+    chest: coord(sh),
+    overlap
   }
- }
- if(high){key='pull';base=side}
- const rows=both.map(pair=>{
-  const left=pair[0].wristY,right=pair[1].wristY
-  const pull=left==null?right:right==null?left:Math.min(left,right)
-  return {...pair[base],left,right,pull,pair}
- })
- return {rows,base,key}
 }
-export function cycles(rows,key,direction,height){
- const reps=[],issues=[]
- if(key==='manual'||!rows.length)return {reps,issues}
- const high=key==='pull'
- const valid=rows.filter(r=>Number.isFinite(r[key]))
- const values=valid.map(r=>r[key])
- const low=q(values,.07),top=q(values,.93),width=top-low
- if(values.length<5||width<(unit(key)==='°'?14:height*.055))
-  return {reps,issues:[{t:rows[0].t,msg:'움직임이나 유효 표본이 부족합니다. 분석 기준을 바꾸거나 구간을 추가하세요.'}]}
- const sign=high?1:direction||((q(values.slice(0,3),.5)-low)/width<.5?1:-1)
- const data=valid.map((r,i)=>{
-  const range=valid.slice(Math.max(i-1,0),i+2).filter(x=>Math.abs(x.t-r.t)<.2)
-  const v=avg(range.map(x=>x[key]))
-  return {...r,z:sign>0?(v-low)/width:(top-v)/width}
- })
- let foot=null,peak=null,last=null,missing=false
- for(const r of data){
-  if(last&&r.t-last.t>.55){
-   issues.push({t:last.t,msg:'관절 추적 누락 · 구간 경계 확인'})
-   foot=peak=null
+export function describe(state) {
+  const { frames, exercise, side } = state
+  const high = exercise === 'highrow'
+  const both = frames.map(f => [motionRow(f, 0), motionRow(f, 1)])
+  const signal = state.signal || profiles[exercise][1]
+  const choose = (k, s) => {
+    const a = both.map(r => r[s][k]).filter(Number.isFinite)
+    if (a.length < 5) return 0
+    const amplitude = q(a, 0.91) - q(a, 0.09)
+    const noise = q(
+      a.slice(1).map((v, i) => Math.abs(v - a[i])),
+      0.5
+    )
+    const scale = unit(k) === '°' ? 100 : state.id.height * 0.28
+    return (amplitude / (scale + noise * 5)) * (a.length / frames.length)
   }
-  last=r
-  if(!peak){
-   if(r.z<.27&&(!foot||r.z<=foot.z||r.t-foot.t>.8))foot=r
-   if(r.z>.62){
-    if(foot)peak=r
-    else if(!missing){issues.push({t:r.t,msg:'시작 자세 미확인'});missing=true}
-   }
-   if(r.z<.27)missing=false
-  }else{
-   if(r.z>peak.z)peak=r
-   if(r.z>.24)continue
-   const a=foot.t,c=peak.t
-   if(c-a>=.15&&r.t-c>=.15&&r.t-a>.45){
-    reps.push({a,b:c,c,d:c,e:r.t})
-   }else issues.push({t:c,msg:'짧은 움직임 · 확인 필요'})
-   peak=null;foot=r
+  let key = signal
+  let base = side
+  if (signal === 'auto' || state.autoSide) {
+    const candidates =
+      signal === 'auto' ? Object.keys(signals).filter(k => !['manual', 'auto'].includes(k)) : [signal]
+    let best = -1
+    for (const k of candidates)
+      for (const s of state.autoSide ? [0, 1] : [side]) {
+        const score = choose(k, s)
+        if (score > best) {
+          base = s
+          key = k
+          best = score
+        }
+      }
   }
- }
- if(peak)issues.push({t:peak.t,msg:'복귀 시점 미확인'})
- // Refine return boundaries near the resting pose, without crossing the next start.
- let index=0
- for(const [i,r] of reps.entries()){
-  const limit=reps[i+1]?.a??data.at(-1).t
-  while(data[index].t<r.e)index++
-  let end=data[index]
-  while(index+1<data.length&&data[index+1].t<=limit&&data[index+1].t<=r.e+.65){
-   const point=data[++index]
-   if(point.z<end.z)end=point
+  if (high) {
+    key = 'pull'
+    base = side
   }
-  r.e=end.t
- }
- return {reps,issues}
+  const rows = both.map(pair => {
+    const left = pair[0].wristY,
+      right = pair[1].wristY
+    const pull = left == null ? right : right == null ? left : Math.min(left, right)
+    return { ...pair[base], left, right, pull, pair }
+  })
+  return { rows, base, key }
 }
-export function armOf(rows,r){
- const range=rows.filter(x=>x.t>=r.a&&x.t<=r.e)
- const amp=k=>{
-  const a=range.map(x=>x[k]).filter(Number.isFinite)
-  return a.length>=3?q(a,.9)-q(a,.1):0
- }
- const l=amp('left'),d=amp('right')
- return Math.max(l,d)===0?'미확인':Math.min(l,d)>Math.max(l,d)*.64?'양팔':l>d?'왼팔':'오른팔'
+export function cycles(rows, key, direction, height) {
+  const reps = [],
+    issues = []
+  if (key === 'manual' || !rows.length) return { reps, issues }
+  const high = key === 'pull'
+  const valid = rows.filter(r => Number.isFinite(r[key]))
+  const values = valid.map(r => r[key])
+  const low = q(values, 0.07),
+    top = q(values, 0.93),
+    width = top - low
+  if (values.length < 5 || width < (unit(key) === '°' ? 14 : height * 0.055))
+    return {
+      reps,
+      issues: [
+        { t: rows[0].t, msg: '움직임이나 유효 표본이 부족합니다. 분석 기준을 바꾸거나 구간을 추가하세요.' }
+      ]
+    }
+  const sign = high ? 1 : direction || ((q(values.slice(0, 3), 0.5) - low) / width < 0.5 ? 1 : -1)
+  const data = valid.map((r, i) => {
+    const range = valid.slice(Math.max(i - 1, 0), i + 2).filter(x => Math.abs(x.t - r.t) < 0.2)
+    const v = avg(range.map(x => x[key]))
+    return { ...r, z: sign > 0 ? (v - low) / width : (top - v) / width }
+  })
+  let foot = null,
+    peak = null,
+    last = null,
+    missing = false
+  for (const r of data) {
+    if (last && r.t - last.t > 0.55) {
+      issues.push({ t: last.t, msg: '관절 추적 누락 · 구간 경계 확인' })
+      foot = peak = null
+    }
+    last = r
+    if (!peak) {
+      if (r.z < 0.27 && (!foot || r.z <= foot.z || r.t - foot.t > 0.8)) foot = r
+      if (r.z > 0.62) {
+        if (foot) peak = r
+        else if (!missing) {
+          issues.push({ t: r.t, msg: '시작 자세 미확인' })
+          missing = true
+        }
+      }
+      if (r.z < 0.27) missing = false
+    } else {
+      if (r.z > peak.z) peak = r
+      if (r.z > 0.24) continue
+      const a = foot.t,
+        c = peak.t
+      if (c - a >= 0.15 && r.t - c >= 0.15 && r.t - a > 0.45) {
+        reps.push({ a, b: c, c, d: c, e: r.t })
+      } else issues.push({ t: c, msg: '짧은 움직임 · 확인 필요' })
+      peak = null
+      foot = r
+    }
+  }
+  if (peak) issues.push({ t: peak.t, msg: '복귀 시점 미확인' })
+  // Refine return boundaries near the resting pose, without crossing the next start.
+  let index = 0
+  for (const [i, r] of reps.entries()) {
+    const limit = reps[i + 1]?.a ?? data.at(-1).t
+    while (data[index].t < r.e) index++
+    let end = data[index]
+    while (index + 1 < data.length && data[index + 1].t <= limit && data[index + 1].t <= r.e + 0.65) {
+      const point = data[++index]
+      if (point.z < end.z) end = point
+    }
+    r.e = end.t
+  }
+  return { reps, issues }
 }
-export function summarize(rows,r,key){
- const range=rows.filter(x=>x.t>=r.a&&x.t<=r.e)
- const arm=key==='pull'?armOf(rows,r):''
- const values=range.map(x=>x[key]).filter(Number.isFinite)
- const valid=values.length>=3&&values.length>=range.length*.75
- const rom=valid?Math.max(...values)-Math.min(...values):null
- const angles=range.map(x=>arm==='오른팔'?x.pair[1].trunk:arm==='왼팔'?x.pair[0].trunk:x.trunk).filter(Number.isFinite)
- const sway=angles.length>=3&&angles.length>=range.length*.75?q(angles,.9)-q(angles,.1):null
- return {...r,arm,rom,sway,down:r.b-r.a,hold:r.d-r.b,up:r.e-r.d,total:r.e-r.a}
+export function armOf(rows, r) {
+  const range = rows.filter(x => x.t >= r.a && x.t <= r.e)
+  const amp = k => {
+    const a = range.map(x => x[k]).filter(Number.isFinite)
+    return a.length >= 3 ? q(a, 0.9) - q(a, 0.1) : 0
+  }
+  const l = amp('left'),
+    d = amp('right')
+  return Math.max(l, d) === 0
+    ? '미확인'
+    : Math.min(l, d) > Math.max(l, d) * 0.64
+      ? '양팔'
+      : l > d
+        ? '왼팔'
+        : '오른팔'
+}
+export function summarize(rows, r, key) {
+  const range = rows.filter(x => x.t >= r.a && x.t <= r.e)
+  const arm = key === 'pull' ? armOf(rows, r) : ''
+  const values = range.map(x => x[key]).filter(Number.isFinite)
+  const valid = values.length >= 3 && values.length >= range.length * 0.75
+  const rom = valid ? Math.max(...values) - Math.min(...values) : null
+  const angles = range
+    .map(x => (arm === '오른팔' ? x.pair[1].trunk : arm === '왼팔' ? x.pair[0].trunk : x.trunk))
+    .filter(Number.isFinite)
+  const sway =
+    angles.length >= 3 && angles.length >= range.length * 0.75 ? q(angles, 0.9) - q(angles, 0.1) : null
+  return { ...r, arm, rom, sway, down: r.b - r.a, hold: r.d - r.b, up: r.e - r.d, total: r.e - r.a }
 }
