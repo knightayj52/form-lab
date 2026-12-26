@@ -93,7 +93,8 @@ export function restore(r, id) {
     !r.id ||
     !['width', 'height', 'size', 'digest'].every(k => r.id[k] === id[k]) ||
     // 브라우저마다 같은 영상의 길이를 조금 다르게 읽으므로 0.1초까지는 같은 영상으로 본다.
-    !(Math.abs(r.id.duration - id.duration) <= 0.1)
+    !Number.isFinite(r.id.duration) ||
+    Math.abs(r.id.duration - id.duration) > 0.100001
   )
     throw Error('같은 원본 영상의 FORM LAB 기록을 선택하세요.')
   const { frames, reps, lo, hi, side } = r
@@ -156,6 +157,7 @@ export function restore(r, id) {
     !Object.hasOwn(profiles, exercise) ||
     typeof signal !== 'string' ||
     !(exercise === 'highrow' ? signal === 'pull' : Object.hasOwn(signals, signal)) ||
+    (['squat', 'frontSquat'].includes(exercise) && signal !== profiles[exercise][1]) ||
     ![-1, 0, 1].includes(direction) ||
     typeof autoSide !== 'boolean' ||
     typeof customName !== 'string' ||
@@ -164,6 +166,7 @@ export function restore(r, id) {
     bad()
   return {
     exercise,
+    camera: cameraOf(config),
     signal,
     direction,
     autoSide,
@@ -177,4 +180,4 @@ export function restore(r, id) {
   }
 }
 
-import { profiles, signals } from './profiles.js'
+import { profiles, signals, cameraOf } from './profiles.js'

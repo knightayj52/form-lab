@@ -1,12 +1,12 @@
 // © 2026 영쌤클래스 · 교육용으로 제작 · 무단 복제·재배포 금지
-import { avg, clamp, nearest, sideOf, measure, restore, validRep, note } from './engine.js'
+import { avg, clamp, nearest, sideOf, measure, restore, note } from './engine.js'
 import { detect, metrics } from './squat.js'
 import { openComparison } from './compare.js'
 import { timings, analyze, identity } from './media.js'
 import { icon, fmt, demoFrame, render, chart } from './draw.js'
 import { coach } from './coach.js'
 import { guideHtml, findingsHtml, historyGroups, historyPanel, groupKey, trendText, esc } from './views.js'
-import { keyOf, saveSession, listSessions, loadSession, deleteSession } from './store.js'
+import { keyOf, createSaver, saveSession, listSessions, loadSession, deleteSession } from './store.js'
 const $ = id => document.getElementById(id),
   put = (id, txt) => ($(id).textContent = txt),
   html = (id, txt) => ($(id).innerHTML = txt)
@@ -15,7 +15,6 @@ const click = (id, fn) => ($(id).onclick = fn),
 const secs = x => fmt(x, 2, '초'),
   num = x => fmt(x, 2, ''),
   px = x => fmt(relativeWidth(x, scale), 0, '%')
-const keys = ['a', 'b', 'c', 'd', 'e']
 const explain =
   '무릎은 고관절–무릎–발목, 고관절은 어깨–고관절–무릎, 발목은 무릎–발목–발끝의 화면상 내각입니다. 몸통은 어깨와 고관절을 잇는 선이 수직선과 이루는 각도입니다. 가동범위는 반복 중 무릎 최대 내각과 최소 내각의 차입니다. 픽셀 위치는 위에서 아래로 커집니다. MediaPipe 가시성 0.6 미만 또는 MoveNet 신뢰도 0.35 미만은 계산에서 제외합니다. 스페이스로 재생·정지, 좌우 방향키로 한 프레임씩 이동합니다.'
 put('explain', explain)
@@ -64,7 +63,7 @@ click('settings', () => {
       $('explain').textContent +
       '</p><p>' +
       note +
-      '</p><small>FORM LAB v0.7.1 · 로그인 없이 기기에서 처리됩니다. 분석 결과는 이 기기에만 저장됩니다.<br>© 2026 영쌤클래스 · 교육용으로 제작 · 무단 복제·재배포 금지</small>'
+      '</p><small>FORM LAB v0.7.2 · 로그인 없이 기기에서 처리됩니다. 분석 결과는 이 기기에만 저장됩니다.<br>© 2026 영쌤클래스 · 교육용으로 제작 · 무단 복제·재배포 금지</small>'
   )
   $('fps').onchange = e => {
     fps = clamp(+e.target.value || 25, 1, 240)
@@ -76,10 +75,6 @@ let state = null,
   v = null,
   pts = null,
   url = '',
-  time = 0,
-  playing = false,
-  loop = false,
-  segment = null,
   mode = '',
   anchor = null,
   zoom = false,
@@ -91,15 +86,28 @@ let state = null,
   stats = [],
   issues = [],
   fps = 25,
-  tickId = 0,
-  last = 0,
   preview = null,
   busy = false,
   report = { findings: [], counts: { good: 0, warn: 0, info: 0 }, note: '' }, // 자세 피드백
-  sessions = [], // 이 기기에 저장된 기록 요약
-  pending = null, // 곧 저장할 기록
-  saveTimer = 0
-import { profiles, signals } from './profiles.js'
+  sessions = []
+import { createPlayback } from './playback.js'
+const player = createPlayback({
+  media: () => v,
+  duration: () => state.id.duration,
+  rate: () => +$('rate').value,
+  bounds,
+  draw,
+  notify: toast,
+  clearMode: () => {
+    mode = ''
+  },
+  change: playing => {
+    html('play', icon(playing ? 'pause' : 'play'))
+    $('play').ariaLabel = playing ? '일시정지' : '재생'
+  }
+})
+const { clock, pause, play, jump } = player
+import { profiles, signals, cameraOf, views } from './profiles.js'
 import { describe, cycles, summarize, motionRow, unit, torsoScale, relativeWidth } from './motion.js'
 import { recordVideo } from './movie.js'
 let scale = null,
@@ -126,8 +134,10 @@ const hint = k =>
           : '관절과 이동 방향을 선택하거나 자동 분석을 사용하세요.'
 for (const id of ['sport', 'exercise'])
   for (const [k, [label]] of Object.entries(profiles)) $(id).add(new Option(label, k))
+for (const [k, label] of Object.entries(views)) $('camera').add(new Option(label, k))
 for (const [k, label] of Object.entries(signals)) $('signal').add(new Option(label, k))
 $('sport').onchange = () => {
+  put('demoText', { frontSquat: '정면 예시', highrow: '하이로우 예시' }[$('sport').value] || '스쿼트 예시')
   put('hint', hint($('sport').value))
   put('guideTitle', profiles[$('sport').value][0] + ' · 올바른 자세')
   html('guideBody', guideHtml($('sport').value))
@@ -135,6 +145,7 @@ $('sport').onchange = () => {
 $('sport').onchange()
 const config = exercise => ({
   exercise,
+  camera: cameraOf({ exercise }),
   signal: profiles[exercise][1],
   direction: profiles[exercise][2],
   autoSide: !['highrow', 'squat', 'frontSquat'].includes(exercise),
@@ -154,6 +165,8 @@ const generic = () => !squat() && !high() && !front()
 $('metric').add(new Option('무릎 간격 / 발목 간격 %', 'spacing'))
 function sync() {
   $('exercise').value = state.exercise
+  $('cameraBox').hidden = front() || squat()
+  $('camera').value = cameraOf(state)
   $('customName').hidden = !['custom', 'hold'].includes(state.exercise)
   $('customName').value = state.customName
   $('signalBox').hidden = !generic()
@@ -226,8 +239,8 @@ function compute() {
 function recalculate() {
   state.reps = compute().reps
   selected = 0
-  segment = null
-  loop = false
+  clock.segment = null
+  clock.loop = false
   $('metric').value = front() ? 'spacing' : key === 'manual' ? 'trunk' : key
   $('joint').value = String(defaultJoint())
 }
@@ -244,11 +257,22 @@ function configure(changes) {
   recalculate()
   refresh()
 }
-$('exercise').onchange = e => configure(config(e.target.value))
+$('exercise').onchange = e =>
+  configure({
+    ...config(e.target.value),
+    camera: cameraOf({ exercise: e.target.value, camera: state.camera })
+  })
+$('camera').onchange = e => {
+  state.camera = e.target.value
+  refresh()
+}
 $('customName').oninput = e => {
   state.customName = e.target.value
   put('workTitle', getTitle())
   if (state.frames.length) persist(summaryOf())
+}
+$('customName').onchange = () => {
+  if (state.frames.length) refresh()
 }
 $('signal').onchange = e => configure({ signal: e.target.value, direction: 0 })
 $('direction').onchange = e => configure({ direction: +e.target.value })
@@ -330,7 +354,7 @@ function motionSummary() {
     '</p><small>' +
     metricName() +
     ' · ' +
-    (state.method === 'MoveNet CPU' ? 'MoveNet CPU' : 'MediaPipe') +
+    (!v ? '모의 관절 데이터' : state.method === 'MoveNet CPU' ? 'MoveNet CPU' : 'MediaPipe') +
     '<br>' +
     (unit(key) === 'px'
       ? scale
@@ -366,7 +390,7 @@ function motionFeedback(a, b) {
   )
 }
 
-const current = () => (state?.frames.length ? state.frames[nearest(state.frames, time)] : null)
+const current = () => (state?.frames.length ? state.frames[nearest(state.frames, clock.time)] : null)
 function view(name) {
   pause()
   $('home').hidden = name !== 'home'
@@ -374,7 +398,7 @@ function view(name) {
   for (const n of ['home', 'work']) $(n + 'Nav').classList.toggle('active', name === n)
   $('resume').hidden = !state
   window.scrollTo(0, 0)
-  if (name === 'work') refresh()
+  if (name === 'work') refresh(false)
 }
 click('homeNav', () => view('home'))
 click('brand', () => view('home'))
@@ -397,17 +421,19 @@ $('drop').ondrop = e => {
 }
 function reset(data, video, table, src) {
   pause()
+  if (v) v.onseeked = null
+  saver.reset()
   if (url) URL.revokeObjectURL(url)
   state = { ...config(video ? $('sport').value : 'squat'), ...data }
   v = video
   pts = table
   url = src
-  time = 0
+  clock.time = 0
   selected = 0
   history = []
-  zoom = loop = false
+  zoom = clock.loop = false
   overlay = true
-  anchor = segment = null
+  anchor = clock.segment = null
   mode = ''
   preview = null
   $('tools').open = false
@@ -422,13 +448,6 @@ function reset(data, video, table, src) {
   if (v) {
     v.onseeked = () => {
       if (!busy) draw()
-    }
-    v.onended = () => {
-      if (!loop) {
-        time = v.duration
-        pause()
-        draw()
-      }
     }
   }
   sync()
@@ -467,7 +486,10 @@ async function load(file) {
     if (!isFinite(video.duration) || video.duration < 0.1 || !video.videoWidth) throw Error()
     const table = await timings(file, video.duration).catch(() => null)
     const id = await identity(file, video)
-    await flush()
+    if (!(await canLeave())) {
+      URL.revokeObjectURL(src)
+      return
+    }
     reset(
       {
         name: file.name,
@@ -484,13 +506,16 @@ async function load(file) {
       src
     )
     // 같은 영상을 전에 분석했다면 저장해 둔 결과를 바로 이어서 보여 준다.
-    const earlier = await loadSession(keyOf(id)).catch(() => null)
+    const earlier = await loadSession(keyOf(id)).catch(() => {
+      toast('저장된 기록을 읽지 못했습니다. 분석 후 파일로 내보내세요.')
+      return null
+    })
     if (earlier) {
       try {
         applyRecord(restore(earlier, id))
         toast('이 영상의 이전 분석을 불러왔습니다.')
       } catch {
-        /* 형식이 맞지 않는 옛 기록은 무시하고 새로 분석한다. */
+        toast('이전 기록을 복원할 수 없습니다. 새로 분석하기 전에 기존 기록을 내보내세요.')
       }
     }
   } catch {
@@ -498,106 +523,52 @@ async function load(file) {
     toast('영상을 열지 못했습니다. 길이와 용량을 줄이거나 H.264 MP4로 변환해 다시 시도하세요.')
   } finally {
     busy = false
+    if (v === video) draw()
   }
 }
-click('demo', () => {
-  if (!replaceOK()) return
-  const frames = Array.from({ length: 175 }, (_, i) => demoFrame(i / 12))
-  reset(
-    {
-      id: { duration: 14.5, width: 960, height: 540, size: 0, digest: 'synthetic-04' },
-      name: '예시 체험 · 모의 관절 데이터',
-      lo: 0,
-      hi: 14.5,
-      side: 1,
-      frames,
-      reps: detect(frames.map(f => measure(f, 1))).reps
+click('demo', async () => {
+  if (busy || !replaceOK() || !(await canLeave())) return
+  const sport = $('sport').value,
+    exercise = ['highrow', 'frontSquat'].includes(sport) ? sport : 'squat'
+  const frames = Array.from({ length: 175 }, (_, i) => demoFrame(i / 12, exercise))
+  const data = {
+    ...config(exercise),
+    id: {
+      duration: 14.5,
+      width: 960,
+      height: 540,
+      size: 0,
+      digest: exercise === 'squat' ? 'synthetic-04' : 'synthetic-' + exercise
     },
-    null,
-    null,
-    ''
-  )
-  jump(state.reps[0].c)
+    name: '예시 체험 · 모의 관절 데이터',
+    lo: 0,
+    hi: 14.5,
+    side: 1,
+    frames
+  }
+  if (exercise === 'squat') data.reps = detect(frames.map(f => measure(f, 1))).reps
+  else {
+    const { rows, key } = describe(data)
+    data.reps = cycles(rows, key, data.direction, data.id.height).reps
+  }
+  reset(data, null, null, '')
+  jump(state.reps[0]?.c ?? 0)
 })
-function pause() {
-  playing = false
-  v?.pause()
-  cancelAnimationFrame(tickId)
-  html('play', icon('play'))
-  $('play').ariaLabel = '재생'
-}
-function jump(t, keep = false) {
-  pause()
-  mode = ''
-  if (!keep) segment = null
-  time = clamp(t, 0, state.id.duration)
-  if (v) v.currentTime = Math.min(time, v.duration - 0.0001)
-  draw()
-}
-async function play() {
-  if (playing) return pause()
-  mode = ''
-  let a, b
-  try {
-    ;[a, b] = segment || (loop && v ? bounds() : [0, state.id.duration])
-  } catch (e) {
-    return toast(e.message)
-  }
-  if (time >= b - 0.001 || time < a) jump(a, true)
-  playing = true
-  html('play', icon('pause'))
-  $('play').ariaLabel = '일시정지'
-  if (v) {
-    try {
-      v.playbackRate = +$('rate').value
-      await v.play()
-    } catch {
-      if (playing) toast('재생 속도를 변경하거나 MP4로 변환해 주세요.')
-      return pause()
-    }
-  }
-  last = performance.now()
-  function tick(now) {
-    if (!playing) return
-    time = v ? v.currentTime : time + (now - last) * 0.001 * +$('rate').value
-    last = now
-    if (time >= b - 0.0001 || v?.ended) {
-      if (loop) {
-        time = a
-        if (v) {
-          v.currentTime = a
-          v.play().catch(pause)
-        }
-      } else {
-        jump(b, true)
-        return
-      }
-    }
-    draw()
-    tickId = requestAnimationFrame(tick)
-  }
-  if (playing) tickId = requestAnimationFrame(tick)
-}
 click('play', play)
 $('rate').onchange = () => {
-  if (playing) {
+  if (clock.playing) {
     pause()
     play()
   }
 }
-function step(n) {
-  if (pts) {
-    const i = nearest(pts, time, x => x)
-    jump(pts[clamp(i + n, 0, pts.length - 1)] + 0.00001)
-  } else jump(time + n / (v ? fps : 12))
-}
+const step = n => player.step(n, pts, fps)
 click('prev', () => step(-1))
 click('next', () => step(1))
 $('scrub').oninput = e => jump(+e.target.value)
 click('loop', () => {
   pause()
-  loop = !loop
-  if (!loop) segment = null
+  clock.loop = !clock.loop
+  if (!clock.loop) clock.segment = null
   draw()
 })
 click('zoom', () => {
@@ -629,7 +600,7 @@ document.addEventListener('keydown', e => {
   }
 })
 function options() {
-  const { side } = active(time)
+  const { side } = active(clock.time)
   return {
     side,
     exercise: state.exercise,
@@ -640,15 +611,15 @@ function options() {
     trace: $('trace').checked,
     joint: high() && +$('joint').value === 15 && side === 1 ? 16 : +$('joint').value,
     center: $('center').checked,
-    anchor: mode === 'target' || time === +$('lo').value ? anchor : null
+    anchor: mode === 'target' || clock.time === +$('lo').value ? anchor : null
   }
 }
 function draw() {
   if (!state || $('work').hidden) return
   const f = preview || current(),
-    near = f && Math.abs(f.t - time) < 0.135 ? f : null
+    near = f && Math.abs(f.t - clock.time) < 0.135 ? f : null
   inverse = render($('view'), v, near, state.frames, options())
-  const { side, phase: stage } = active(time)
+  const { side, phase: stage } = active(clock.time)
   const m = near ? motionRow(near, side) : {}
   const items = squat()
     ? ['무릎', '고관절', '발목', '몸통 기울기']
@@ -675,10 +646,10 @@ function draw() {
         )
         .join('')
     )
-  $('scrub').value = time
-  put('clock', num(time) + ' / ' + num(state.id.duration) + 's')
+  $('scrub').value = clock.time
+  put('clock', num(clock.time) + ' / ' + num(state.id.duration) + 's')
   on('zoom', zoom)
-  on('loop', loop)
+  on('loop', clock.loop)
   on('target', mode === 'target')
   on('editPoint', mode === 'point')
   put('overlay', overlay ? '원본' : '분석')
@@ -690,7 +661,8 @@ function draw() {
         ? '몸통을 누르세요'
         : stage || (!v ? '예시 체험' : '')
   )
-  if (rows.length && !busy) chart($('plot'), rows, $('metric').value, time, state.lo, state.hi, state.reps)
+  if (rows.length && !busy)
+    chart($('plot'), rows, $('metric').value, clock.time, state.lo, state.hi, state.reps)
 }
 new ResizeObserver(() => draw()).observe($('view'))
 $('metric').onchange = draw
@@ -713,18 +685,18 @@ function bounds() {
   return [lo, Math.min(hi, state.id.duration)]
 }
 click('setLo', () => {
-  $('lo').value = time
+  $('lo').value = clock.time
   anchor = null
-  segment = null
+  clock.segment = null
 })
 click('setHi', () => {
-  $('hi').value = time
-  segment = null
+  $('hi').value = clock.time
+  clock.segment = null
 })
 $('lo').oninput = () => {
-  anchor = segment = null
+  anchor = clock.segment = null
 }
-$('hi').oninput = () => (segment = null)
+$('hi').oninput = () => (clock.segment = null)
 click('target', () => {
   if (mode === 'target') {
     mode = ''
@@ -738,7 +710,7 @@ click('target', () => {
 $('view').onclick = e => {
   if (!inverse || busy) return
   if (!mode && (!v || state.frames.length)) return play()
-  if (!mode && Math.abs(time - Number($('lo').value)) > 0.1) {
+  if (!mode && Math.abs(clock.time - Number($('lo').value)) > 0.1) {
     jump(+$('lo').value)
     mode = 'target'
     draw()
@@ -779,6 +751,7 @@ click('analyze', async () => {
     cancel()
   }
   let msg = '',
+    completed = false,
     end = lo
   try {
     const { frames, method } = await Promise.race([
@@ -791,7 +764,7 @@ click('analyze', async () => {
         (p, f, cpu) => {
           $('bar').value = p
           put('status', (cpu ? 'CPU 보조 분석 중 · ' : '관절 추적 중 · ') + Math.round(p * 100) + '%')
-          time = f.t
+          clock.time = f.t
           preview = f
           draw()
         },
@@ -805,8 +778,8 @@ click('analyze', async () => {
     recalculate()
     history = []
     selected = 0
-    segment = null
-    loop = false
+    clock.segment = null
+    clock.loop = false
     if (frames.at(-1).t < hi - 0.2)
       msg = '운동자를 놓쳐 분석을 중단했습니다. 마지막 구간에서 대상을 다시 선택하세요.'
     else
@@ -814,6 +787,7 @@ click('analyze', async () => {
         key === 'manual'
           ? '관절 분석 완료 · 원하는 구간을 표시하세요.'
           : '분석 완료 · ' + state.reps.length + '회 검출'
+    completed = true
     end = state.reps[0]?.c ?? lo
   } catch (e) {
     msg = ctl.signal.aborted ? '분석을 취소했습니다. 이전 기록을 유지합니다.' : e.message
@@ -821,32 +795,40 @@ click('analyze', async () => {
     preview = null
     busy = false
     dialog.close()
-    refresh()
+    refresh(completed)
     jump(end)
     toast(msg)
   }
 })
-function checkpoint() {
-  history.push(
-    JSON.stringify({
-      frames: state.frames,
-      reps: state.reps,
-      side: state.side,
-      exercise: state.exercise,
-      signal: state.signal,
-      direction: state.direction,
-      autoSide: state.autoSide,
-      customName: state.customName
-    })
-  )
-  while (history.length > 1 && (history.length > 15 || history.reduce((n, s) => n + s.length, 0) > 16000000))
-    history.shift()
-}
+import { createEditor, checkpointOf } from './editor.js'
+const checkpoint = () => checkpointOf(history, state, selected)
+const editor = createEditor({
+  getState: () => state,
+  signal: () => ({ rows, key }),
+  clock,
+  pause,
+  jump,
+  toast,
+  open,
+  modal,
+  apply: (reps, index) => {
+    pause()
+    checkpoint()
+    state.reps = reps
+    selected = index
+    clock.segment = null
+    clock.loop = false
+    refresh()
+  }
+})
 click('undo', () => {
   if (!history.length) return
   pause()
-  Object.assign(state, JSON.parse(history.pop()))
-  segment = null
+  const { selected: index, ...prior } = JSON.parse(history.pop())
+  Object.assign(state, prior)
+  selected = index
+  clock.loop = false
+  clock.segment = null
   sync()
   refresh()
 })
@@ -883,7 +865,7 @@ $('side').onchange = () => {
 function changePoint(point) {
   const f = current(),
     k = +$('joint').value
-  if (!f || Math.abs(f.t - time) > 0.15) return toast('분석한 구간으로 이동하세요.')
+  if (!f || Math.abs(f.t - clock.time) > 0.15) return toast('분석한 구간으로 이동하세요.')
   if (!point && !f.p[k]) return toast('이 시점에 표시한 점이 없습니다.')
   checkpoint()
   f.p[k] = point || { ...f.p[k], v: 0, manual: true }
@@ -895,7 +877,7 @@ click('editPoint', () => {
     return draw()
   }
   const f = current()
-  if (!f || Math.abs(f.t - time) > 0.15) return toast('분석한 구간으로 이동하세요.')
+  if (!f || Math.abs(f.t - clock.time) > 0.15) return toast('분석한 구간으로 이동하세요.')
   jump(f.t)
   mode = 'point'
   overlay = true
@@ -909,8 +891,8 @@ click('hidePoint', () => {
 function review(i, repeat = false) {
   selected = i
   const r = state.reps[i]
-  loop = repeat
-  segment = [r.a, r.e]
+  clock.loop = repeat
+  clock.segment = [r.a, r.e]
   jump(r.a, true)
   list()
   play()
@@ -1011,104 +993,14 @@ function list() {
     .forEach(
       (b, i) =>
         (b.onclick = () => {
-          segment = [r.a, r.e]
+          clock.segment = [r.a, r.e]
           jump([r.a, (r.a + r.b) / 2, r.c, r.d + (r.e - r.d) * 0.1, r.e][i], true)
           if ($('player').getBoundingClientRect().bottom < 160) $('player').scrollIntoView({ block: 'start' })
         })
     )
-  click('modify', () => edit(selected))
-  click('remove', () => commit(selected, 1, []))
-  $('merge').disabled = selected >= reps.length - 1
-  click('merge', () => commit(selected, 2, [span(r.a, reps[selected + 1].e)]))
-  click('split', () => {
-    if (time <= r.a + 0.15 || time >= r.e - 0.15)
-      return toast('선택한 반복 안에서 두 동작 사이로 이동한 후 분할하세요.')
-    commit(selected, 1, [span(r.a, time), span(time, r.e)])
-  })
+  editor.bind(selected)
 }
-function span(a, e) {
-  const f = rows
-    .filter(f => f.t > a && f.t < e && f[key] != null)
-    .sort((x, y) => (state.direction > 0 ? y[key] - x[key] : x[key] - y[key]))[0]
-  const c = f?.t ?? (a + e) / 2
-  return { a, b: c, c, d: c, e }
-}
-function commit(i, n, parts) {
-  const reps = state.reps.slice()
-  reps.splice(i, n, ...parts)
-  reps.sort((x, y) => x.a - y.a)
-  if (reps.some((r, j) => !validRep(r, reps[j - 1]?.e ?? state.lo, state.hi)) || reps.length > 400)
-    return false
-  pause()
-  checkpoint()
-  state.reps = reps
-  selected = parts.length ? reps.indexOf(parts[0]) : i
-  segment = null
-  loop = false
-  refresh()
-  return true
-}
-function edit(i) {
-  if (key === 'manual') {
-    const r = state.reps[i] || { a: Math.min(state.hi - 0.1, Math.max(time, state.lo)), e: state.hi }
-    open(
-      '구간 표시',
-      '<p>원하는 동작의 시작과 끝을 초 단위로 입력하세요. 두 구간을 비교할 때는 각 구간의 가운데 장면을 사용합니다.</p><div class="row"><label>시작 <input id="ra" type="number" step="any" value="' +
-        r.a +
-        '"></label><label>끝 <input id="re" type="number" step="any" value="' +
-        r.e +
-        '"></label></div><p class="fail" id="bad"></p><button class="cta wide" id="apply">적용</button>'
-    )
-    click('apply', () => {
-      const a = $('ra').valueAsNumber,
-        e = $('re').valueAsNumber,
-        c = (a + e) / 2
-      if (!commit(i < 0 ? state.reps.length : i, i < 0 ? 0 : 1, [{ a, b: c, c, d: c, e }]))
-        return put('bad', '구간이 겹치는지, 시간 순서가 맞는지 확인하세요.')
-      modal.close()
-      jump(c)
-    })
-    return
-  }
-  const r =
-    state.reps[i] ||
-    span(
-      clamp(time, state.lo, Math.max(state.lo, state.hi - 0.5)),
-      Math.min(state.hi, Math.max(state.lo, time) + 2)
-    )
-  open(
-    i < 0 ? '반복 추가' : '반복 경계 수정',
-    '<p>영상의 초 단위 시각을 입력하세요. 정지 없이 방향을 바꾸면 가운데 세 시각을 같게 맞추세요.</p><div class="form">' +
-      keys
-        .map(
-          (k, j) =>
-            '<label>' +
-            (squat()
-              ? ['하강 시작', '정지 시작', '최저점', '상승 시작', '기립 완료']
-              : ['시작', '전환 시작', '기준점', '전환 끝', '종료'])[j] +
-            '<input type="number" id="r' +
-            k +
-            '" value="' +
-            Math.round(r[k] * 1000) / 1000 +
-            '" step=".01"></label>'
-        )
-        .join('') +
-      '</div><p class="fail" id="bad"></p><button class="cta wide" id="apply">적용</button>'
-  )
-  click('apply', () => {
-    const item = Object.fromEntries(
-      keys.map(k => [
-        k,
-        Math.round(r[k] * 1000) / 1000 === $('r' + k).valueAsNumber ? r[k] : $('r' + k).valueAsNumber
-      ])
-    )
-    if (!commit(i < 0 ? state.reps.length : i, i < 0 ? 0 : 1, [item]))
-      return put('bad', '분석 구간 안에서 겹치지 않게 시간 순서를 확인하세요.')
-    modal.close()
-    jump(item.c)
-  })
-}
-click('add', () => edit(-1))
+click('add', () => editor.edit(-1))
 click('recalc', () => {
   if (!confirm('보정된 관절로 반복 경계를 새로 찾습니다. 직접 수정한 경계는 실행 취소로 복구할 수 있습니다.'))
     return
@@ -1144,7 +1036,7 @@ function coaching(i, j) {
     '입니다. 다음 세트에서는 두 최저점의 깊이가 의도한 범위에 들어오는지 확인하세요.'
   )
 }
-function refresh() {
+function refresh(save = true) {
   const { frames, reps, side } = state
   const found = compute()
   scale = torsoScale(frames)
@@ -1206,7 +1098,10 @@ function refresh() {
     .forEach((b, i) => (b.onclick = () => jump(issues[i].t)))
   const current = summaryOf()
   const trend = trendText(
-    sessions.find(x => groupKey(x) === groupKey(current) && x.key !== current.key && x.when <= current.when),
+    v &&
+      sessions.find(
+        x => groupKey(x) === groupKey(current) && x.key !== current.key && x.when <= current.when
+      ),
     current
   )
   html(
@@ -1243,7 +1138,7 @@ function refresh() {
             : stats.length - 1)
         if (!state.reps[i]) return
         selected = i
-        segment = [state.reps[i].a, state.reps[i].e]
+        clock.segment = [state.reps[i].a, state.reps[i].e]
         list()
         jump(finding.t ?? (finding.title === '돌려보내기' ? state.reps[i].e : state.reps[i].c), true)
         if ($('player').getBoundingClientRect().bottom < 160) $('player').scrollIntoView({ block: 'start' })
@@ -1251,7 +1146,7 @@ function refresh() {
     })
   if (stats.length) click('first', () => review(0, true))
   if (stats.length > 1) click('final', () => review(stats.length - 1, true))
-  persist(current)
+  if (save) persist(current)
   draw()
 }
 function compare(first = 0, last = stats.length - 1) {
@@ -1310,6 +1205,7 @@ function summaryOf() {
     name: state.name,
     title: getTitle(),
     exercise: state.exercise,
+    camera: cameraOf(state),
     signal: key,
     unit: unit(key) === 'px' ? '%' : '°',
     reps: stats.length,
@@ -1325,6 +1221,7 @@ function recordOf() {
   const { id, lo, hi, side, frames, reps, exercise, signal, direction, autoSide, customName, method } = state
   return {
     version: 'form-lab/0.7',
+    camera: cameraOf(state),
     id,
     lo,
     hi,
@@ -1340,21 +1237,29 @@ function recordOf() {
   }
 }
 // 분석이 바뀔 때마다 잠시 뒤 자동 저장한다. 예시 체험은 저장하지 않는다.
+const saver = createSaver(
+  async ({ summary, record }) => {
+    await saveSession(summary, record)
+    await loadSessions()
+  },
+  ({ failure, removed }) => {
+    $('storageAlert').hidden = !failure && !removed
+    put(
+      'storageText',
+      failure ||
+        (removed ? '기록을 삭제해 이 영상의 자동 저장을 껐습니다. 현재 분석은 화면에만 남습니다.' : '')
+    )
+  }
+)
 function persist(summary) {
-  if (!v || !state.frames.length) return
-  if (pending && pending.summary.key !== summary.key) flush()
-  pending = { summary, record: recordOf() }
-  clearTimeout(saveTimer)
-  saveTimer = setTimeout(flush, 700)
+  if (v && state.frames.length) saver.queue({ summary, record: recordOf() })
 }
-function flush() {
-  clearTimeout(saveTimer)
-  const job = pending
-  pending = null
-  if (!job) return Promise.resolve()
-  return saveSession(job.summary, job.record)
-    .then(loadSessions)
-    .catch(() => toast('기기에 저장하지 못했습니다. 사생활 보호 모드이거나 저장 공간이 부족할 수 있습니다.'))
+const flush = () => saver.flush()
+async function canLeave() {
+  return (
+    (await flush()) ||
+    confirm('저장하지 못한 기록이 있습니다. 이대로 닫으면 변경 사항이 사라집니다. 계속할까요?')
+  )
 }
 const loadSessions = () =>
   listSessions()
@@ -1363,14 +1268,17 @@ const loadSessions = () =>
 loadSessions()
 addEventListener('pagehide', flush)
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) flush()
+  if (document.hidden) {
+    if (clock.playing) pause()
+    flush()
+  }
 })
 function applyRecord(data) {
   Object.assign(state, data)
   history = []
-  segment = anchor = null
+  clock.segment = anchor = null
   selected = 0
-  loop = false
+  clock.loop = false
   $('lo').value = state.lo
   $('hi').value = state.hi
   sync()
@@ -1381,17 +1289,44 @@ function applyRecord(data) {
   view('work')
   jump(state.reps[0]?.c ?? state.lo)
 }
+function downloadRecord(data) {
+  const blob = new Blob([JSON.stringify(data)], { type: 'application/json' })
+  const a = document.createElement('a')
+  a.download = 'form-lab-' + Date.now() + '.json'
+  a.href = URL.createObjectURL(blob)
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 30000)
+}
 async function record() {
+  pause()
   await flush()
   await loadSessions()
   let chosen = (state && sessions.find(s => s.key === keyOf(state.id))) || sessions[0]
   let filter = chosen ? groupKey(chosen) : null
   open(
     '운동 기록',
-    '<p>분석이 끝나면 결과가 이 기기에 자동으로 쌓입니다. 영상 원본은 저장하지 않으며, 같은 영상을 다시 열면 분석이 그대로 복원됩니다.</p><div id="historyPanel">' +
+    (saver.failure || saver.removed
+      ? '<div class="recovery"><p>' +
+        esc(saver.failure || '현재 영상의 자동 저장이 꺼져 있습니다.') +
+        '</p><button id="retrySave">' +
+        (saver.removed ? '자동 저장 다시 켜기' : '다시 저장') +
+        '</button></div>'
+      : '') +
+      '<p>분석 결과는 이 기기에 최대 120개까지 저장됩니다. 같은 영상을 다시 열면 분석이 복원됩니다. 내보낸 파일에는 영상 이름과 관절 좌표가 들어 있습니다.</p><div id="historyPanel">' +
       historyPanel(sessions, filter) +
-      '</div><details><summary>파일로 내보내기·가져오기</summary><p>다른 기기로 옮기거나 따로 보관할 때 JSON 파일을 사용합니다. 가져오려면 같은 영상을 먼저 여세요.</p><div class="row"><button id="export">기록 내보내기</button><button id="restore">기록 가져오기</button></div></details><button id="choose" class="cta wide">영상 선택</button><p id="error" class="fail"></p>'
+      '</div><details ' +
+      (saver.failure ? 'open' : '') +
+      '><summary>파일로 내보내기·가져오기</summary><p>다른 기기로 옮기거나 따로 보관할 때 JSON 파일을 사용합니다. 가져오려면 같은 영상을 먼저 여세요.</p><div class="row"><button id="export">기록 내보내기</button><button id="restore">기록 가져오기</button></div></details><button id="choose" class="cta wide">영상 선택</button><p id="error" class="fail"></p>'
   )
+  if ($('retrySave'))
+    click('retrySave', async () => {
+      $('retrySave').disabled = true
+      saver.reset()
+      persist(summaryOf())
+      const ok = await flush()
+      if (modal.open) modal.close()
+      toast(ok ? '기기에 저장했습니다.' : saver.failure)
+    })
   $('export').disabled = !state?.frames.length
   $('restore').disabled = !state
   const panel = $('historyPanel')
@@ -1402,10 +1337,32 @@ async function record() {
     html('historyPanel', historyPanel(sessions, filter))
   }
   panel.onclick = async e => {
+    const backup = e.target.closest('[data-backup]')
+    if (backup) {
+      backup.disabled = true
+      try {
+        const key = backup.dataset.backup,
+          data = await loadSession(key)
+        if (!data) throw Error()
+        downloadRecord({ ...data, summary: sessions.find(item => item.key === key) })
+      } catch {
+        if (panel.isConnected) put('error', '기록을 내보내지 못했습니다. 목록을 다시 열어 확인하세요.')
+      } finally {
+        backup.disabled = false
+      }
+      return
+    }
     const button = e.target.closest('[data-del]')
     if (!button || !confirm('이 기록을 기기에서 삭제할까요? 되돌릴 수 없습니다.')) return
     try {
       await deleteSession(button.dataset.del)
+      if (state && keyOf(state.id) === button.dataset.del) {
+        saver.reset(true)
+        modal.close()
+        toast('삭제했습니다. 현재 화면에서 기록 관리를 누르면 자동 저장을 다시 켤 수 있습니다.')
+        await loadSessions()
+        return
+      }
       await loadSessions()
       if (!sessions.some(s => groupKey(s) === filter)) filter = null
       if (panel.isConnected) html('historyPanel', historyPanel(sessions, filter))
@@ -1418,7 +1375,7 @@ async function record() {
   click('export', () => {
     const data = {
       version: 'form-lab/0.7',
-      view: front() ? 'front' : squat() ? 'side' : 'unspecified',
+      view: cameraOf(state) === 'unknown' ? 'unspecified' : cameraOf(state),
       ...state,
       stats,
       torsoPixels: scale,
@@ -1428,16 +1385,12 @@ async function record() {
       feedback: report.findings,
       saved: new Date().toISOString()
     }
-    const blob = new Blob([JSON.stringify(data)], { type: 'application/json' })
-    const a = document.createElement('a')
-    a.download = 'form-lab-' + Date.now() + '.json'
-    a.href = URL.createObjectURL(blob)
-    a.click()
-    setTimeout(() => URL.revokeObjectURL(a.href), 30000)
+    downloadRecord(data)
   })
 }
 click('recordNav', record)
 click('save', record)
+click('reviewStorage', record)
 $('json').onchange = async e => {
   const file = e.target.files[0]
   e.target.value = ''
@@ -1446,7 +1399,10 @@ $('json').onchange = async e => {
     if (file.size > 16000000) throw Error('16MB 이하의 기록을 선택하세요.')
     const data = restore(JSON.parse(await file.text()), state.id)
     if (!replaceOK()) return
+    if (!(await canLeave())) return
+    saver.reset()
     applyRecord(data)
+    persist(summaryOf())
     toast('분석 기록을 복원했습니다.')
   } catch (err) {
     put('error', err instanceof SyntaxError ? 'JSON 형식이 잘못되었습니다.' : err.message)
@@ -1457,7 +1413,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:')
 click('movie', async () => {
   if (!v || busy || !state.frames.length) return
   pause()
-  const prev = time,
+  const prev = clock.time,
     dialog = $('progress'),
     ctl = new AbortController()
   busy = true

@@ -1,7 +1,7 @@
 // © 2026 영쌤클래스 · 교육용으로 제작 · 무단 복제·재배포 금지
 // 자세 안내·피드백·누적 기록 화면의 HTML을 만든다. 데이터만 받아 문자열을 돌려주고 상태는 갖지 않는다.
 import { guides, headline } from './coach.js'
-import { profiles, signals } from './profiles.js'
+import { profiles, signals, cameraOf, views } from './profiles.js'
 
 // 파일 이름처럼 사용자가 정한 글자를 HTML에 넣을 때 반드시 거친다.
 export const esc = text =>
@@ -68,7 +68,8 @@ export const groupKey = s =>
   JSON.stringify([
     s.exercise,
     ['custom', 'hold'].includes(s.exercise) ? sessionTitle(s).trim() : '',
-    s.signal
+    s.signal,
+    cameraOf(s)
   ])
 export function trendText(previous, current) {
   if (!previous || groupKey(previous) !== groupKey(current) || !previous.reps || !current.reps) return ''
@@ -133,7 +134,7 @@ function spark([name, unit, values]) {
 export function trendHtml(sessions, selected) {
   if (!selected) return ''
   const { list, unit, series } = seriesFor(sessions, selected)
-  if (list.length < 2) return '<p>같은 운동과 측정 기준의 기록이 2개부터 그래프로 표시됩니다.</p>'
+  if (list.length < 2) return '<p>운동·촬영 방향·측정 기준이 같은 기록이 2개부터 그래프로 표시됩니다.</p>'
   const short = s => new Date(s.when).toLocaleDateString('ko-KR', { month: 'numeric', day: 'numeric' })
   return (
     '<section class="progressChart"><small>최근 ' +
@@ -146,10 +147,16 @@ export function trendHtml(sessions, selected) {
     short(list.at(-1)) +
     '</span></div><small>기록 순서대로 표시합니다. 빈칸은 측정 불가입니다.' +
     (unit === '%' ? ' 이동 폭은 몸통 길이를 100%로 봅니다.' : '') +
+    (cameraOf(selected) === 'unknown' ? ' 촬영 방향이 같은지 확인하세요.' : '') +
     '</small></section>'
   )
 }
 
+function viewLabel(s) {
+  return ['squat', 'frontSquat'].includes(s.exercise)
+    ? ''
+    : ' · ' + (cameraOf(s) === 'unknown' ? '방향 미지정' : views[cameraOf(s)])
+}
 export const historyGroups = sessions => [...new Map(sessions.map(s => [groupKey(s), s])).values()]
 export function historyPanel(sessions, selected) {
   if (!sessions.length) return historyHtml(sessions)
@@ -166,6 +173,7 @@ export function historyPanel(sessions, selected) {
         esc(sessionTitle(s)) +
         ' · ' +
         esc(s.signal === 'pull' ? '손목 세로' : signals[s.signal] || s.signal) +
+        viewLabel(s) +
         '</option>'
     )
     .join('')
@@ -192,6 +200,7 @@ export function historyHtml(sessions) {
         day(s.when) +
         ' · ' +
         esc(s.title || label) +
+        viewLabel(s) +
         '</b><small>' +
         s.reps +
         '회' +
@@ -212,9 +221,11 @@ export function historyHtml(sessions) {
               .join('') +
             '</ul>'
           : '<p>판정한 항목이 없습니다.</p>') +
-        '<button data-del="' +
+        '<div class="row"><button data-backup="' +
         esc(s.key) +
-        '">이 기록 삭제</button></details>'
+        '">이 기록 내보내기</button><button data-del="' +
+        esc(s.key) +
+        '">이 기록 삭제</button></div></details>'
       )
     })
     .join('')

@@ -66,23 +66,37 @@ export async function timings(file, duration) {
   }
 }
 
-export function seekVideo(v, t) {
-  if (!v.seeking && Math.abs(v.currentTime - t) < 0.00001 && v.readyState >= 2) return Promise.resolve()
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => {
-      clean()
-      reject(Error('영상 탐색에 실패했습니다. 짧은 MP4로 다시 시도하세요.'))
-    }, 8000)
-    const done = () => {
-      clean()
-      resolve()
-    }
+export async function seekVideo(v, t, signal) {
+  signal?.throwIfAborted()
+  if (!v.seeking && Math.abs(v.currentTime - t) < 0.00001 && v.readyState >= 2) return
+  await new Promise((resolve, reject) => {
+    const timer = setTimeout(fail, 8000)
     function clean() {
       clearTimeout(timer)
       v.removeEventListener('seeked', done)
+      v.removeEventListener('error', fail)
+      signal?.removeEventListener('abort', abort)
+    }
+    function done() {
+      clean()
+      resolve()
+    }
+    function fail() {
+      clean()
+      reject(Error('영상 탐색에 실패했습니다. 짧은 MP4로 다시 시도하세요.'))
+    }
+    function abort() {
+      clean()
+      reject(signal.reason)
     }
     v.addEventListener('seeked', done)
-    v.currentTime = t
+    v.addEventListener('error', fail)
+    signal?.addEventListener('abort', abort, { once: true })
+    try {
+      v.currentTime = t
+    } catch {
+      fail()
+    }
   })
 }
 let engine
@@ -112,6 +126,7 @@ export async function model() {
 }
 export async function analyze(v, pts, lo, hi, anchor, progress, signal) {
   let ai = await model()
+  signal.throwIfAborted()
   const w = v.videoWidth,
     h = v.videoHeight
   const img = document.createElement('canvas'),
@@ -128,15 +143,17 @@ export async function analyze(v, pts, lo, hi, anchor, progress, signal) {
     let t = lo + ((hi - lo) * i) / n
     if (pts) t = Math.min(hi, Math.max(lo, pts[nearest(pts, t, x => x)]))
     if (frames.length && t <= frames.at(-1).t) continue
-    await seekVideo(v, Math.min(v.duration - 0.0001, t + 0.00001))
+    await seekVideo(v, Math.min(v.duration - 0.0001, t + 0.00001), signal)
     signal.throwIfAborted()
     ctx.drawImage(v, 0, 0, img.width, img.height)
     let result
     try {
       result = await ai.detect(img)
     } catch {
+      signal.throwIfAborted()
       if (ai.cpu || frames.length) throw Error('관절 추론에 실패했습니다. 구간을 줄여 재시도하세요.')
       ai = engine = await cpuModel()
+      signal.throwIfAborted()
       result = await ai.detect(img)
     }
     signal.throwIfAborted()

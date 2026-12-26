@@ -1,5 +1,5 @@
-<!doctype html>
 <!-- © 2026 영쌤클래스 · 교육용으로 제작 · 무단 복제·재배포 금지 -->
+<!doctype html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="author" content="영쌤클래스"><meta name="copyright" content="© 2026 영쌤클래스 · 교육용으로 제작 · 무단 복제·재배포 금지"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0b0c0e"><title>FORM LAB · 운동 자세 분석</title><link rel="icon" href="mark.svg"><link rel="manifest" href="manifest.webmanifest"><link rel="stylesheet" href="style.css"></head>
 <body>
 <header><div class="wrap"><button class="brand" id="brand"><img src="mark.svg" alt="">FORM<span>LAB</span></button>
@@ -18,7 +18,7 @@
 </svg></div>
 <div class="intro"><div class="eyebrow"><i data-i="bar"></i> MOTION <b>/</b> ANALYSIS</div>
 <h1>운동 자세 분석</h1><p>운동 영상에서 반복 동작을 나누고<br>운동에 맞는 자세 피드백을 받아 보세요.</p><label class="sport">운동 선택<select id="sport" aria-label="운동 선택"></select></label><small id="hint"></small>
-<div class="row"><button class="cta" id="upload" data-i="upload">영상 선택</button><button id="demo" data-i="demo">스쿼트 예시</button></div>
+<div class="row"><button class="cta" id="upload" data-i="upload">영상 선택</button><button id="demo" data-i="demo"><span id="demoText">스쿼트 예시</span></button></div>
 <small class="privacy" data-i="lock">영상은 이 기기에서만 분석됩니다.</small></div>
 <small class="caption">자세 표시 예시</small></section>
 <section class="box" id="formGuide"><h3 id="guideTitle"></h3><div id="guideBody"></div></section>
@@ -31,9 +31,11 @@
 </main>
 <main id="work" class="wrap" hidden>
 <div class="title"><div><h2 id="workTitle"></h2><small id="filename"></small></div><div class="row"><button id="change" data-i="upload">영상 변경</button><button id="save" data-i="save">기록</button></div></div>
+<div id="storageAlert" role="status" class="box" hidden><p id="storageText"></p><button id="reviewStorage">기록 관리</button></div>
 <section class="box" id="config">
 <div class="row"><select id="exercise" aria-label="운동 변경"></select>
 <input type="text" id="customName" aria-label="운동 이름" placeholder="운동 이름 입력" maxlength="40" hidden>
+<label id="cameraBox">촬영 방향 <select id="camera"></select></label>
 <label id="signalBox">반복 기준 <select id="signal"></select></label>
 <label id="dirBox">시작 후 <select id="direction"><option value="0">자동</option><option value="1">증가 ↓</option><option value="-1">감소 ↑</option></select></label>
 <label id="autoBox"><input id="autoSide" type="checkbox" checked>좌우 자동 선택</label></div>

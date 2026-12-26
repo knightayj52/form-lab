@@ -495,3 +495,370 @@ test('positive feedback opens the measured arm even when a different arm finishe
     assert.deepEqual(finding.reps, [])
   }
 })
+
+import { createPlayback } from '../playback.js'
+function playerTest(video = null) {
+  const callbacks = new Map(),
+    notices = []
+  let next = 0
+  const player = createPlayback({
+    media: () => video,
+    duration: () => 5,
+    rate: () => 1,
+    bounds: () => [1, 3],
+    draw() {},
+    change() {},
+    clearMode() {},
+    notify: msg => notices.push(msg),
+    now: () => 0,
+    schedule: fn => {
+      callbacks.set(++next, fn)
+      return next
+    },
+    cancel: id => callbacks.delete(id)
+  })
+  return {
+    ...player,
+    notices,
+    callbacks,
+    tick: t => {
+      const [k, fn] = callbacks.entries().next().value
+      callbacks.delete(k)
+      fn(t)
+    }
+  }
+}
+test('playback clamps seeks, steps variable frame times and stops at the segment end', async () => {
+  const p = playerTest()
+  p.jump(-2)
+  assert.equal(p.clock.time, 0)
+  p.step(1, [0, 0.024, 0.088], 25)
+  assert.ok(Math.abs(p.clock.time - 0.024) < 0.001)
+  p.clock.segment = [2, 3]
+  await p.play()
+  p.tick(500)
+  assert.equal(p.clock.time, 2.5)
+  p.tick(1010)
+  assert.equal(p.clock.time, 3)
+  assert.equal(p.clock.playing, false)
+  p.jump(8)
+  assert.equal(p.clock.time, 5)
+  assert.equal(p.clock.segment, null)
+})
+test('loop restarts inside the chosen segment and pause cancels pending frames', async () => {
+  const p = playerTest()
+  p.clock.segment = [1, 2]
+  p.clock.loop = true
+  await p.play()
+  p.tick(1200)
+  assert.equal(p.clock.time, 1)
+  p.pause()
+  assert.equal(p.callbacks.size, 0)
+})
+test('late playback rejection cannot stop a new playback request', async () => {
+  const gate = Promise.withResolvers()
+  const v = { pause() {}, duration: 5, play: () => gate.promise }
+  const p = playerTest(v)
+  const old = p.play()
+  p.pause()
+  v.play = async () => {}
+  await p.play()
+  gate.reject(Error())
+  await old
+  assert.equal(p.clock.playing, true)
+  assert.equal(p.callbacks.size, 1)
+  assert.deepEqual(p.notices, [])
+})
+import { revise, makeSpan, checkpointOf } from '../editor.js'
+test('split, merge, remove and add validate a copy and preserve exact boundaries', () => {
+  const span = (a, e) => makeSpan(a, e, [], 'manual', 0)
+  const s = { lo: 0, hi: 5, reps: [span(0, 3), span(3, 5)] }
+  const split = revise(s, 0, 1, [span(0, 1.6), span(1.6, 3)])
+  assert.equal(split.reps.length, 3)
+  assert.deepEqual(revise({ ...s, ...split }, 0, 2, [span(0, 3)]).reps, s.reps)
+  const removed = revise(s, 1, 1, [])
+  assert.equal(removed.index, 0)
+  assert.deepEqual(revise({ ...s, ...removed }, 1, 0, [span(3, 5)]).reps, s.reps)
+  for (const r of [span(0, 3.01), span(-1, 1), span(1, 1), span(NaN, 2)])
+    assert.equal(revise(s, 0, 1, [r]), null)
+  assert.equal(s.reps.length, 2)
+})
+test('automatic edit targets either motion direction and avoids missing points', () => {
+  const rows = [2, null, 8, 4, 2].map((v, t) => ({ v, t }))
+  assert.equal(makeSpan(0, 4, rows, 'v', 0).c, 2)
+  assert.equal(makeSpan(0, 4, rows, 'v', -1).c, 3)
+  assert.equal(makeSpan(0, 4, rows, 'v', 1).c, 2)
+  assert.equal(makeSpan(0, 2, rows, 'v', 0).c, 1)
+})
+test('undo snapshots preserve selection and coordinates with at most 15 entries', () => {
+  const history = [],
+    s = structuredClone(record)
+  for (let i = 0; i < 17; i++) checkpointOf(history, s, i % 4)
+  s.frames[0].p = {}
+  assert.equal(history.length, 15)
+  const prior = JSON.parse(history.pop())
+  assert.equal(prior.selected, 0)
+  assert.deepEqual(prior.frames[0], frames[0])
+})
+import { createSaver, canStore, KEEP, storageMessage } from '../store.js'
+test('running save flushes the newest edit before the user changes videos', async () => {
+  const writes = [],
+    wait = Promise.withResolvers()
+  const saver = createSaver(
+    async job => {
+      writes.push(job)
+      await wait.promise
+    },
+    () => {}
+  )
+  saver.queue(1)
+  const first = saver.flush()
+  saver.queue(2)
+  saver.queue(3)
+  const next = saver.flush()
+  wait.resolve()
+  assert.ok((await first) && (await next))
+  assert.deepEqual(writes, [1, 3])
+})
+test('quota error stays visible without a retry storm and deletion prevents resurrection', async () => {
+  const writes = [],
+    s = createSaver(
+      async v => {
+        writes.push(v)
+        if (v === 1) throw new DOMException('Full', 'QuotaExceededError')
+      },
+      () => {}
+    )
+  s.queue(1)
+  assert.equal(await s.flush(), false)
+  assert.match(s.failure, /공간/)
+  s.queue(2)
+  assert.equal(await s.flush(), false)
+  s.reset()
+  s.queue(2)
+  assert.equal(await s.flush(), true)
+  s.reset(true)
+  s.queue(3)
+  await s.flush()
+  assert.deepEqual(writes, [1, 2])
+  assert.equal(s.removed, true)
+  assert.match(storageMessage(Error()), /권한/)
+})
+test('full library retains previous records while allowing an existing video to update', () => {
+  const keys = Array.from({ length: KEEP }, (_, i) => String(i))
+  assert.equal(canStore(keys, 'new'), false)
+  assert.equal(canStore(keys, '0'), true)
+  assert.match(storageMessage({ name: 'RecordLimitError' }), /120/)
+})
+test('camera angle groups prevent misleading comparisons and retain older records', () => {
+  const a = session(3),
+    b = { ...a, camera: 'side' },
+    c = { ...a, camera: 'front' }
+  assert.equal(trendText(b, c), '')
+  assert.equal(trendText(a, b), '')
+  assert.deepEqual(seriesFor([a, b, c], b).list, [b])
+  assert.match(historyPanel([a, b, c], groupKey(b)), /측면/)
+  assert.equal(restore(record, id).camera, 'side')
+  const v6 = {
+    ...record,
+    version: 'form-lab/0.6',
+    exercise: 'highrow',
+    signal: 'pull',
+    autoSide: false,
+    direction: 1,
+    customName: ''
+  }
+  assert.equal(restore(v6, id).camera, 'unknown')
+  assert.equal(restore({ ...v6, version: 'form-lab/0.7', camera: 'diagonal' }, id).camera, 'diagonal')
+  assert.equal(restore({ ...v6, camera: '__proto__' }, id).camera, 'unknown')
+  assert.throws(() => restore({ ...v6, id: { ...id, duration: String(id.duration) } }, id))
+  assert.throws(() => restore({ ...v6, exercise: 'frontSquat', signal: 'manual' }, id))
+})
+
+import { seekVideo } from '../media.js'
+test('seek can be cancelled immediately and subsequent seeks can still succeed', async () => {
+  const v = Object.assign(new EventTarget(), { currentTime: 0, readyState: 2 })
+  const ctl = new AbortController()
+  const pending = seekVideo(v, 1, ctl.signal)
+  ctl.abort()
+  await assert.rejects(pending, { name: 'AbortError' })
+  const next = seekVideo(v, 2)
+  v.dispatchEvent(new Event('seeked'))
+  await next
+  assert.equal(v.currentTime, 2)
+  const bad = seekVideo(v, 3)
+  v.dispatchEvent(new Event('error'))
+  await assert.rejects(bad, /탐색/)
+})
+for (const exercise of ['highrow', 'frontSquat']) {
+  test(exercise + ' built-in example is detected, reviewed and restorable', () => {
+    const [, signal, direction] = profiles[exercise]
+    const data = {
+      ...record,
+      version: 'form-lab/0.7',
+      exercise,
+      signal,
+      direction,
+      autoSide: false,
+      customName: '',
+      frames: frames.map(f => demoFrame(f.t, exercise))
+    }
+    const { rows, key, base } = describe(data)
+    data.reps = cycles(rows, key, direction, id.height).reps
+    assert.equal(restore(data, id).reps.length, 4)
+    const stats = data.reps.map(r => summarize(rows, r, key)),
+      result = coach({ ...data, stats, base })
+    if (exercise === 'highrow') {
+      assert.ok(stats.every(s => s.arm === '양팔'))
+      assert.deepEqual(byTitle(result, '양팔 이동 폭 유지').reps, [3])
+    } else assert.deepEqual(byTitle(result, '무릎 간격').reps, [2])
+  })
+}
+// 각 프리셋의 기본 측정 관절만 3회 움직인 합성 표본. 영상에서 관절을 찾는 정확도를 나타내지 않는다.
+function fixture(signal, direction) {
+  return Array.from({ length: 91 }, (_, i) => {
+    const z = (1 - Math.cos((2 * Math.PI * i) / 30)) / 2,
+      theta = ((60 + 100 * (direction === 1 ? z : 1 - z)) * Math.PI) / 180
+    const p = {
+      11: point(300, 210),
+      13: point(300, 300),
+      15: point(380, 300),
+      23: point(300, 400),
+      25: point(300, 515),
+      27: point(300, 640)
+    }
+    const around = (x, y) => point(x + 95 * Math.sin(theta), y - 95 * Math.cos(theta))
+    if (signal === 'knee') p[27] = around(300, 515)
+    if (signal === 'elbow') p[15] = around(300, 300)
+    if (signal === 'hip') p[25] = around(300, 400)
+    if (signal === 'wristY') p[15] = point(420, 270 + 140 * direction * z)
+    if (signal === 'shoulder') p[13] = point(300 + 95 * Math.sin(theta), 210 + 95 * Math.cos(theta))
+    return { t: i / 10, p }
+  })
+}
+for (const exercise of [
+  'deadlift',
+  'bench',
+  'overhead',
+  'row',
+  'pullup',
+  'pushup',
+  'lunge',
+  'curl',
+  'lateral',
+  'legpress',
+  'lat'
+]) {
+  test(exercise + ' default signal detects three complete cycles at two image scales', () => {
+    const [, signal, direction] = profiles[exercise]
+    const widths = []
+    for (const scale of [0.6, 1.2]) {
+      const f = fixture(signal, direction)
+      for (const frame of f)
+        for (const point of Object.values(frame.p)) {
+          point.x *= scale
+          point.y *= scale
+        }
+      const input = {
+        frames: f,
+        exercise,
+        signal,
+        side: 1,
+        autoSide: true,
+        id: { height: 900 * scale },
+        direction
+      }
+      const { rows, key, base } = describe(input)
+      assert.equal(base, 0)
+      const reps = cycles(rows, key, direction, input.id.height).reps
+      assert.equal(reps.length, 3)
+      const stats = reps.map(r => summarize(rows, r, key))
+      assert.ok(stats.every(s => s.rom > 0))
+      assert.ok(coach({ ...input, reps, stats, base }).findings.length > 0)
+      widths.push(key === 'wristY' ? relativeWidth(stats[0].rom, torsoScale(f)) : stats[0].rom)
+      for (const frame of f) frame.p = {}
+      assert.equal(cycles(describe(input).rows, key, direction, input.id.height).reps.length, 0)
+    }
+    assert.ok(Math.abs(widths[0] - widths[1]) < 1e-7)
+  })
+}
+test('front gap is stable under mirroring and zoom, flags hidden and crossed legs', () => {
+  const f = frontSet(25)
+  for (const { p } of f)
+    for (const q of Object.values(p)) {
+      q.x = 950 - q.x * 1.6
+      q.y *= 1.6
+    }
+  assert.deepEqual(byTitle(review(f, 'frontSquat', 'y', 1), '무릎 간격').reps, [0, 1, 2])
+  for (const { p, t } of f) if (Math.abs(t - 1.5) < 0.4) p[28].v = 0
+  const report = byTitle(review(f, 'frontSquat', 'y', 1), '무릎 간격')
+  assert.deepEqual(report.reps, [1, 2])
+  assert.match(report.text, /1회는 간격 측정을 보류/)
+  const p = f[0].p
+  ;[p[25], p[26]] = [p[26], p[25]]
+  assert.equal(kneeSpacing(p), null)
+})
+test('alternating left and right pulls followed by simultaneous reps stay in order', () => {
+  const { rows } = describe({ frames: machine([0, 1, 0, 1, 2, 2]), exercise: 'highrow', side: 1, id })
+  const { reps } = cycles(rows, 'pull', 1, 720)
+  assert.deepEqual(
+    reps.map(r => summarize(rows, r, 'pull').arm),
+    ['왼팔', '오른팔', '왼팔', '오른팔', '양팔', '양팔']
+  )
+})
+
+import { readFileSync, readdirSync } from 'node:fs'
+import { runInNewContext } from 'node:vm'
+test('service worker precaches every module, expires only previous app caches and ignores personal data', async () => {
+  const root = new URL('../', import.meta.url)
+  const scope = 'https://example.test/form-lab/',
+    handlers = {},
+    deleted = []
+  let urls = [],
+    handled
+  const cache = {
+    addAll: requests => {
+      urls = requests.map(r => r.url)
+      assert.ok(requests.every(r => r.cache === 'reload'))
+    },
+    match: async () => 'offline'
+  }
+  const caches = {
+    open: async () => cache,
+    keys: async () => ['form-lab-shell-071a', 'form-lab-shell-072a', 'other-app'],
+    delete: k => deleted.push(k)
+  }
+  const self = {
+    registration: { scope },
+    addEventListener: (k, fn) => (handlers[k] = fn),
+    skipWaiting() {},
+    clients: { claim() {} }
+  }
+  runInNewContext(readFileSync(new URL('sw.js', root), 'utf8'), { self, caches, URL, Request })
+  for (const k of ['install', 'activate']) {
+    handlers[k]({ waitUntil: p => (handled = p) })
+    await handled
+  }
+  const sources = readdirSync(root).filter(x => x.endsWith('.js') && x !== 'sw.js')
+  assert.deepEqual(
+    sources.filter(x => !urls.includes(scope + x)),
+    []
+  )
+  assert.deepEqual(deleted, ['form-lab-shell-071a'])
+  assert.ok(!urls.some(x => /\.mp4|\.json/.test(x)))
+  for (const request of [
+    new Request(scope + 'private.mp4'),
+    new Request(scope + 'app.js', { method: 'POST' }),
+    new Request(scope + 'app.js', { headers: { Authorization: 'test' } })
+  ]) {
+    handlers.fetch({ request, respondWith: () => assert.fail('unexpected interception') })
+  }
+  handlers.fetch({ request: new Request(scope + 'app.js'), respondWith: p => (handled = p) })
+  assert.equal(await handled, 'offline')
+})
+test('history offers per-record backup and escapes the key on both actions', () => {
+  const markup = historyHtml([{ ...session(1), key: 'a" onclick="bad' }])
+  assert.match(markup, /data-backup="a&quot; onclick=&quot;bad"/)
+  assert.match(markup, /data-del="a&quot; onclick=&quot;bad"/)
+  assert.ok(!markup.includes(' onclick="bad'))
+})

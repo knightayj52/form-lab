@@ -45,11 +45,12 @@ export async function recordVideo(v, state, opt, active, signal, progress) {
     g.fillStyle = '#beff32'
     g.fillRect(0, height - 4, (width * (t - lo)) / (hi - lo), 4)
   }
-  await seekVideo(v, lo)
+  await seekVideo(v, lo, signal)
   signal.throwIfAborted()
   paint()
   const stream = canvas.captureStream(30),
     parts = []
+  const watch = new AbortController()
   let recorder, raf, timer
   try {
     recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 5000000 })
@@ -58,6 +59,10 @@ export async function recordVideo(v, state, opt, active, signal, progress) {
     }
     await new Promise((resolve, reject) => {
       const fail = e => reject(e instanceof Error ? e : Error('영상 저장 중 문제가 발생했습니다.'))
+      const hidden = () => {
+        if (document.hidden) fail(Error('화면이 가려져 녹화를 중단했습니다. 앱을 열어 두세요.'))
+      }
+      document.addEventListener('visibilitychange', hidden, { signal: watch.signal })
       recorder.onerror = fail
       recorder.onstop = resolve
       signal.addEventListener('abort', () => reject(signal.reason), { once: true })
@@ -82,11 +87,14 @@ export async function recordVideo(v, state, opt, active, signal, progress) {
       }
       recorder.start(1000)
       v.playbackRate = 1
-      v.play().then(tick, fail)
+      v.play().then(() => {
+        if (!watch.signal.aborted) tick()
+      }, fail)
     })
     if (!parts.length) throw Error('녹화할 프레임이 없습니다.')
     return { blob: new Blob(parts, { type: mimeType }), ext: mimeType.includes('mp4') ? 'mp4' : 'webm' }
   } finally {
+    watch.abort()
     v.pause()
     clearTimeout(timer)
     cancelAnimationFrame(raf)

@@ -33,3 +33,11 @@ export const signals = {
   chest: '어깨 세로',
   manual: '구간 직접 표시'
 }
+
+// 촬영 방향은 사용자가 선택한 값만 쓴다. 정면·측면 스쿼트는 종목 자체가 방향을 지정한다.
+export const views = { unknown: '미지정', front: '정면', side: '측면', diagonal: '대각선', back: '후면' }
+export function cameraOf({ exercise, camera }) {
+  if (exercise === 'frontSquat') return 'front'
+  if (exercise === 'squat') return 'side'
+  return typeof camera === 'string' && Object.hasOwn(views, camera) ? camera : 'unknown'
+}

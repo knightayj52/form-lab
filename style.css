@@ -1196,3 +1196,16 @@ footer {
 .dual select {
   max-width: 100%;
 }
+#storageAlert,
+.recovery {
+  border: 1px solid #b6934c;
+  background: #2a2419;
+  padding: 12px 16px;
+  border-radius: 12px;
+  margin-bottom: 12px;
+}
+#storageAlert p,
+.recovery p {
+  margin: 0 0 8px;
+  color: #ffe3ab;
+}

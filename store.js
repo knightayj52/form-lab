@@ -2,7 +2,7 @@
 // 분석 결과를 이 기기의 브라우저(IndexedDB)에 저장한다. 서버로 보내지 않으며 영상 원본은 저장하지 않는다.
 // summaries: 목록에 쓰는 가벼운 요약 / records: 같은 영상을 다시 열 때 복원할 관절 좌표와 반복 경계
 const NAME = 'form-lab'
-const KEEP = 120 // 오래된 기록은 이 개수를 넘으면 지운다.
+export const KEEP = 120 // 한도에 도달하면 기존 기록을 보존하고 새 기록의 저장을 보류한다.
 let opening
 
 function database() {
@@ -13,7 +13,17 @@ function database() {
       request.result.createObjectStore('summaries', { keyPath: 'key' })
       request.result.createObjectStore('records', { keyPath: 'key' })
     }
-    request.onsuccess = () => resolve(request.result)
+    request.onsuccess = () => {
+      const db = request.result
+      db.onversionchange = () => {
+        db.close()
+        opening = null
+      }
+      db.onclose = () => {
+        opening = null
+      }
+      resolve(db)
+    }
     request.onerror = () => reject(request.error)
   })
   opening.catch(() => (opening = null))
@@ -24,36 +34,49 @@ async function run(mode, work) {
   const db = await database()
   return new Promise((resolve, reject) => {
     const tx = db.transaction(['summaries', 'records'], mode)
-    let result
-    tx.oncomplete = () => resolve(result)
-    tx.onerror = tx.onabort = () => reject(tx.error || Error('기기 저장에 실패했습니다.'))
-    result = work(tx.objectStore('summaries'), tx.objectStore('records'))
+    let result, failure
+    const abort = err => {
+      failure = err
+      tx.abort()
+    }
+    tx.oncomplete = () => resolve(result?.result)
+    tx.onerror = e => {
+      failure ??= e.target.error
+    }
+    tx.onabort = () => reject(failure || tx.error || Error('기기 저장에 실패했습니다.'))
+    try {
+      result = work(tx.objectStore('summaries'), tx.objectStore('records'), abort)
+    } catch (error) {
+      abort(error)
+    }
   })
 }
-const ask = request =>
-  new Promise((resolve, reject) => {
-    request.onsuccess = () => resolve(request.result)
-    request.onerror = () => reject(request.error)
-  })
 
 // 같은 영상(같은 지문)은 하나의 기록으로 덮어쓴다.
 export const keyOf = id => id.digest + ':' + id.size
 
 export async function saveSession(summary, record) {
-  await run('readwrite', (summaries, records) => {
-    summaries.put(summary)
-    records.put({ key: summary.key, record })
+  return run('readwrite', (summaries, records, abort) => {
+    const keys = summaries.getAllKeys()
+    keys.onsuccess = () => {
+      if (!canStore(keys.result, summary.key)) return abort(new DOMException('기록 한도', 'RecordLimitError'))
+      try {
+        summaries.put(summary)
+        records.put({ key: summary.key, record })
+      } catch (error) {
+        abort(error)
+      }
+    }
   })
-  const all = await listSessions()
-  for (const old of all.slice(KEEP)) await deleteSession(old.key)
 }
+export const canStore = (keys, key) => keys.length < KEEP || keys.includes(key)
 export async function listSessions() {
-  const all = await run('readonly', summaries => ask(summaries.getAll()))
+  const all = await run('readonly', summaries => summaries.getAll())
   // 촬영일(파일 날짜)이 최근인 것부터. 같은 날이면 나중에 저장한 것이 먼저.
   return all.sort((a, b) => (b.when || 0) - (a.when || 0) || (a.saved < b.saved ? 1 : -1))
 }
 export async function loadSession(key) {
-  const found = await run('readonly', (_, records) => ask(records.get(key)))
+  const found = await run('readonly', (_, records) => records.get(key))
   return found?.record || null
 }
 export function deleteSession(key) {
@@ -61,4 +84,73 @@ export function deleteSession(key) {
     summaries.delete(key)
     records.delete(key)
   })
+}
+
+export function storageMessage(error) {
+  if (error?.name === 'RecordLimitError')
+    return '기록 120개가 찼습니다. 필요한 기록을 내보낸 뒤 이전 기록을 정리하세요.'
+  if (error?.name === 'QuotaExceededError')
+    return '기기 저장 공간이 부족합니다. 공간을 확보하거나 현재 기록을 파일로 내보내세요.'
+  return '기기에 저장할 수 없습니다. 브라우저의 저장 권한을 확인하거나 현재 기록을 파일로 내보내세요.'
+}
+
+// 쓰기 도중 들어온 변경은 마지막 상태까지 순서대로 반영한다.
+// 오류가 나면 현재 화면을 유지하고, 명시적으로 다시 저장할 때만 재시도한다.
+export function createSaver(write, status, delay = 700) {
+  let pending,
+    running,
+    timer,
+    failure = null,
+    removed = false
+  function publish() {
+    status({ failure, removed, dirty: !!pending || !!running })
+  }
+  function queue(job) {
+    if (removed) return
+    pending = job
+    clearTimeout(timer)
+    if (!failure) timer = setTimeout(flush, delay)
+    publish()
+  }
+  async function drain() {
+    while (pending && !failure) {
+      const job = pending
+      pending = null
+      try {
+        await write(job)
+      } catch (error) {
+        pending ??= job
+        failure = storageMessage(error)
+      }
+    }
+    return !failure
+  }
+  function flush() {
+    clearTimeout(timer)
+    if (running) return running
+    if (!pending || failure) return Promise.resolve(!failure)
+    running = drain().finally(() => {
+      running = null
+      publish()
+    })
+    return running
+  }
+  function reset(deleted = false) {
+    clearTimeout(timer)
+    pending = null
+    failure = null
+    removed = deleted
+    publish()
+  }
+  return {
+    queue,
+    flush,
+    reset,
+    get failure() {
+      return failure
+    },
+    get removed() {
+      return removed
+    }
+  }
 }

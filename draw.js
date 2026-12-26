@@ -34,7 +34,44 @@ export const icon = k =>
 const lime = '#beff32',
   blue = '#71d9ff'
 export const fmt = (n, d = 0, u = '°') => (Number.isFinite(n) ? n.toFixed(d) + u : '—')
-export function demoFrame(t) {
+// 고정된 예시는 관절점만 만들고 반복 검출과 피드백은 실제 영상과 같은 경로를 탄다.
+function frontExample(t, exercise) {
+  const p = {},
+    add = (i, x, y) => (p[i] = { x, y, v: 0.99 })
+  const row = exercise === 'highrow',
+    time = Math.max(0, Math.min(t - 0.4, 12)),
+    rep = Math.floor(time / 3)
+  const u = 0.5 - 0.5 * Math.cos((2 * Math.PI * time) / 3)
+  const hip = row ? 344 : 238 + 112 * u,
+    shoulder = hip - 137
+  add(0, 480, shoulder - 45)
+  for (const s of [0, 1]) {
+    const sign = s ? -1 : 1
+    const set = (joint, dx, y) => add(joint + s, 480 + sign * dx, y)
+    set(7, 14, shoulder - 48)
+    set(11, 53, shoulder)
+    set(23, 36, hip)
+    set(25, row ? 76 : 78 - (rep === 2 ? 21 : 3) * u, row ? 352 : 348 + 18 * u)
+    set(27, 78, 462)
+    set(29, 65, 478)
+    set(31, 111, 478)
+    if (row) {
+      const pull = u * (rep === 3 ? 0.79 : 1)
+      const a = -1.06 + 2.17 * pull,
+        b = a - (0.19 + 1.65 * pull)
+      const x = 53 + 90 * Math.cos(a),
+        y = shoulder + 90 * Math.sin(a)
+      set(13, x, y)
+      set(15, x + 84 * Math.cos(b), y + 84 * Math.sin(b))
+    } else {
+      set(13, 86, shoulder + 60 - 41 * u)
+      set(15, 24, shoulder + 18 - 32 * u)
+    }
+  }
+  return { p, t }
+}
+export function demoFrame(t, exercise = 'squat') {
+  if (exercise === 'frontSquat' || exercise === 'highrow') return frontExample(t, exercise)
   const p = {},
     q = (i, x, y) => (p[i] = { x, y, v: 0.99 })
   let z = 0
@@ -109,12 +146,29 @@ function circle(g, a, r, c) {
   g.fillStyle = c
   g.fill()
 }
-function mannequin(g, p) {
+function mannequin(g, p, exercise) {
   g.fillStyle = '#181e22'
   g.fillRect(0, 0, 960, 540)
   for (let x = 0; x < 960; x += 48) line(g, { x, y: 0 }, { x, y: 540 }, '#242b30', 1)
   for (let y = 0; y < 540; y += 48) line(g, { x: 0, y }, { x: 960, y }, '#242b30', 1)
   line(g, { x: 0, y: 489 }, { x: 960, y: 489 }, '#65717c', 2)
+  const front = exercise === 'frontSquat' || exercise === 'highrow'
+  if (front) {
+    if (exercise === 'highrow') {
+      line(g, { x: 480, y: 375 }, { x: 480, y: 480 }, '#465359', 25)
+      line(g, { x: 386, y: 370 }, { x: 574, y: 370 }, '#5d6c73', 20)
+      for (const i of [15, 16]) {
+        const sign = i === 15 ? 1 : -1
+        line(g, { x: 480 + sign * 238, y: 0 }, p[i], '#617079', 7)
+        line(g, { x: p[i].x - 15, y: p[i].y }, { x: p[i].x + 15, y: p[i].y }, '#8f9ea6', 12)
+      }
+    }
+    line(g, p[0], { x: 480, y: p[11].y }, '#94a2ac', 26)
+    circle(g, p[0], 33, '#b3bcc4')
+    line(g, { x: 480, y: p[11].y + 24 }, { x: 480, y: p[23].y - 10 }, '#435363', 102)
+    line(g, p[11], p[12], '#435363', 47)
+    line(g, p[23], p[24], '#344553', 52)
+  }
   for (const s of [0, 1]) {
     const c = s ? '#98a3aa' : '#4f5965',
       d = s ? '#414e5b' : '#2f353d'
@@ -127,8 +181,8 @@ function mannequin(g, p) {
       [11, 13, 24, c],
       [13, 15, 20, c]
     ])
-      line(g, p[a + s], p[b + s], color, w)
-    circle(g, p[7 + s], 29, c)
+      if (!front || a !== 11 || b !== 7) line(g, p[a + s], p[b + s], color, w)
+    if (!front) circle(g, p[7 + s], 29, c)
     circle(g, p[15 + s], 13, c)
   }
 }
@@ -163,7 +217,7 @@ export function render(canvas, source, frame, frames, opt) {
   g.clip()
   if (source) {
     if (source.readyState >= 2) g.drawImage(source, 0, 0, w, h)
-  } else mannequin(g, demoFrame(frame?.t || 0).p)
+  } else mannequin(g, demoFrame(frame?.t || 0, opt.exercise).p, opt.exercise)
   const u = (opt.scale || 2) / z,
     front = opt.exercise === 'frontSquat',
     upper =
