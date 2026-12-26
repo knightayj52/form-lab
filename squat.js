@@ -1,3 +1,4 @@
+// © 2026 영쌤클래스 · 교육용으로 제작 · 무단 복제·재배포 금지
 import { avg, clamp } from './engine.js'
 const quantile = (a, x) => [...a].sort((u, v) => u - v)[Math.round((a.length - 1) * x)]
 // x축은 영상 시각. 관절 누락을 보간하지 않고 연속한 구간만 판정한다.

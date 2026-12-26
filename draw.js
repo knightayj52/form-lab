@@ -1,3 +1,4 @@
+// © 2026 영쌤클래스 · 교육용으로 제작 · 무단 복제·재배포 금지
 import { motionRow } from './motion.js'
 import { clamp, good, nearest, measure } from './engine.js'
 export const icons = {

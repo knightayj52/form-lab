@@ -1,3 +1,4 @@
+// © 2026 영쌤클래스 · 교육용으로 제작 · 무단 복제·재배포 금지
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v))
 export const good = p => p && p.v >= (p.cpu ? 0.35 : 0.6)
 export const avg = a => (a.length ? a.reduce((s, x) => s + x, 0) / a.length : null)
@@ -88,9 +89,11 @@ export function restore(r, id) {
   }
   if (
     !r ||
-    !['form-lab/0.4', 'form-lab/0.6'].includes(r.version) ||
+    !['form-lab/0.4', 'form-lab/0.6', 'form-lab/0.7'].includes(r.version) ||
     !r.id ||
-    !['width', 'height', 'size', 'digest', 'duration'].every(k => r.id[k] === id[k])
+    !['width', 'height', 'size', 'digest'].every(k => r.id[k] === id[k]) ||
+    // 브라우저마다 같은 영상의 길이를 조금 다르게 읽으므로 0.1초까지는 같은 영상으로 본다.
+    !(Math.abs(r.id.duration - id.duration) <= 0.1)
   )
     throw Error('같은 원본 영상의 FORM LAB 기록을 선택하세요.')
   const { frames, reps, lo, hi, side } = r
@@ -105,7 +108,7 @@ export function restore(r, id) {
     !Number.isFinite(hi) ||
     lo < 0 ||
     lo >= hi ||
-    hi > id.duration ||
+    hi > id.duration + 0.1 ||
     hi - lo > 180.001
   )
     bad()

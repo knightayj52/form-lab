@@ -1,3 +1,4 @@
+// © 2026 영쌤클래스 · 교육용으로 제작 · 무단 복제·재배포 금지
 // Presets select an observable signal, with a manual option for holds and one-off movements.
 export const profiles = {
   squat: ['스쿼트 · 측면', 'knee', -1],

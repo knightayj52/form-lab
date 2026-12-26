@@ -1,3 +1,4 @@
+// © 2026 영쌤클래스 · 교육용으로 제작 · 무단 복제·재배포 금지
 import { angle, good, measure, avg, distance } from './engine.js'
 
 import { profiles, signals } from './profiles.js'

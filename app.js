@@ -1,7 +1,11 @@
+// © 2026 영쌤클래스 · 교육용으로 제작 · 무단 복제·재배포 금지
 import { avg, clamp, nearest, sideOf, measure, restore, validRep, note } from './engine.js'
 import { detect, metrics } from './squat.js'
 import { timings, seekVideo, analyze, identity } from './media.js'
 import { icon, fmt, demoFrame, render, chart } from './draw.js'
+import { coach } from './coach.js'
+import { guideHtml, findingsHtml, historyHtml, trendText, esc } from './views.js'
+import { keyOf, saveSession, listSessions, loadSession, deleteSession } from './store.js'
 const $ = id => document.getElementById(id),
   put = (id, txt) => ($(id).textContent = txt),
   html = (id, txt) => ($(id).innerHTML = txt)
@@ -43,7 +47,9 @@ function help() {
       profiles[$('sport').value][0] +
       '</h3><p>' +
       hint($('sport').value) +
-      '</p><p>카메라를 고정하고 준비와 복귀를 포함하세요. 한 명의 전신이 잘 보이는 H.264 MP4를 권장합니다. 최대 180초 구간을 초당 약 8~12회 분석합니다.</p><button class="cta wide" id="choose">영상 선택</button>'
+      '</p><h3>올바른 자세</h3>' +
+      guideHtml($('sport').value) +
+      '<p>카메라를 고정하고 준비와 복귀를 포함하세요. 한 명의 전신이 잘 보이는 H.264 MP4를 권장합니다. 최대 180초 구간을 초당 약 8~12회 분석합니다.</p><button class="cta wide" id="choose">영상 선택</button>'
   )
   click('choose', choose)
 }
@@ -57,7 +63,7 @@ click('settings', () => {
       $('explain').textContent +
       '</p><p>' +
       note +
-      '</p><small>FORM LAB v0.6 · 로그인 없이 기기에서 처리됩니다. Google Drive 연동은 포함되지 않았습니다.</small>'
+      '</p><small>FORM LAB v0.7 · 로그인 없이 기기에서 처리됩니다. 분석 결과는 이 기기에만 저장됩니다.<br>© 2026 영쌤클래스 · 교육용으로 제작 · 무단 복제·재배포 금지</small>'
   )
   $('fps').onchange = e => {
     fps = clamp(+e.target.value || 25, 1, 240)
@@ -87,7 +93,11 @@ let state = null,
   tickId = 0,
   last = 0,
   preview = null,
-  busy = false
+  busy = false,
+  report = { findings: [], counts: { good: 0, warn: 0, info: 0 }, note: '' }, // 자세 피드백
+  sessions = [], // 이 기기에 저장된 기록 요약
+  pending = null, // 곧 저장할 기록
+  saveTimer = 0
 import { profiles, signals } from './profiles.js'
 import { describe, cycles, summarize, motionRow, unit } from './motion.js'
 import { recordVideo } from './movie.js'
@@ -112,7 +122,11 @@ const hint = k =>
 for (const id of ['sport', 'exercise'])
   for (const [k, [label]] of Object.entries(profiles)) $(id).add(new Option(label, k))
 for (const [k, label] of Object.entries(signals)) $('signal').add(new Option(label, k))
-$('sport').onchange = () => put('hint', hint($('sport').value))
+$('sport').onchange = () => {
+  put('hint', hint($('sport').value))
+  put('guideTitle', profiles[$('sport').value][0] + ' · 올바른 자세')
+  html('guideBody', guideHtml($('sport').value))
+}
 $('sport').onchange()
 const config = exercise => ({
   exercise,
@@ -396,9 +410,7 @@ function updateAccuracy() {
   put('accuracy', pts ? '영상 표시 시각 사용' : '근사 탐색 · ' + fps + 'fps')
 }
 function replaceOK() {
-  return (
-    !state?.frames.length || confirm('현재 분석을 교체합니다. 저장하지 않은 작업은 사라집니다. 계속할까요?')
-  )
+  return !state?.frames.length || confirm('현재 분석 화면을 닫고 교체합니다. 계속할까요?')
 }
 async function load(file) {
   if (!file || busy || !replaceOK()) return
@@ -426,12 +438,32 @@ async function load(file) {
     if (!isFinite(video.duration) || video.duration < 0.1 || !video.videoWidth) throw Error()
     const table = await timings(file, video.duration).catch(() => null)
     const id = await identity(file, video)
+    flush()
     reset(
-      { name: file.name, id, lo: 0, hi: Math.min(180, id.duration), frames: [], reps: [], side: 0 },
+      {
+        name: file.name,
+        when: file.lastModified || Date.now(),
+        id,
+        lo: 0,
+        hi: Math.min(180, id.duration),
+        frames: [],
+        reps: [],
+        side: 0
+      },
       video,
       table,
       src
     )
+    // 같은 영상을 전에 분석했다면 저장해 둔 결과를 바로 이어서 보여 준다.
+    const earlier = await loadSession(keyOf(id)).catch(() => null)
+    if (earlier) {
+      try {
+        applyRecord(restore(earlier, id))
+        toast('이 영상의 이전 분석을 불러왔습니다.')
+      } catch {
+        /* 형식이 맞지 않는 옛 기록은 무시하고 새로 분석한다. */
+      }
+    }
   } catch {
     URL.revokeObjectURL(src)
     toast('영상을 열지 못했습니다. 길이와 용량을 줄이거나 H.264 MP4로 변환해 다시 시도하세요.')
@@ -850,6 +882,7 @@ function list() {
   const { reps, id } = state,
     phases = phaseNames()
   selected = clamp(selected, 0, Math.max(0, reps.length - 1))
+  const flagged = new Set(report.findings.filter(f => f.level === 'warn').flatMap(f => f.reps))
   html(
     'bands',
     reps
@@ -885,7 +918,7 @@ function list() {
                 (i === selected ? 'chosen' : '') +
                 '">' +
                 [
-                  i + 1 + '회',
+                  i + 1 + '회' + (flagged.has(i) ? '<i class="flag" title="고칠 점 있음">!</i>' : ''),
                   squat() ? fmt(r.min) : high() ? r.arm : key === 'manual' ? num(r.a) : valueText(r.rom),
                   num(r.down),
                   num(r.up),
@@ -1078,6 +1111,7 @@ function refresh() {
   const found = compute()
   issues = found.issues
   stats = reps.map(r => (squat() ? metrics(rows, r) : summarize(rows, r, key)))
+  report = coach({ ...state, stats, base })
   $('recalc').hidden = key === 'manual'
   $('config').hidden = !v
   $('movie').hidden = !v || !frames.length
@@ -1131,21 +1165,49 @@ function refresh() {
   $('issues')
     .querySelectorAll('button')
     .forEach((b, i) => (b.onclick = () => jump(issues[i].t)))
+  const current = summaryOf()
+  const trend = trendText(
+    sessions.find(x => x.exercise === state.exercise && x.key !== current.key && x.when <= current.when),
+    current
+  )
   html(
     'feedback',
-    '<h3 class="green">' +
-      (stats.length > 1 ? '첫 반복과 마지막 반복' : '확인할 점') +
-      '</h3><p>' +
+    '<h3 class="green">자세 피드백</h3>' +
+      findingsHtml(report) +
+      (stats.length ? '<h4>' + (stats.length > 1 ? '첫 반복과 마지막 반복' : '확인할 점') + '</h4>' : '') +
+      '<p>' +
       coaching(0, stats.length - 1) +
       '</p>' +
+      (trend && stats.length ? '<p class="trend">' + trend + '</p>' : '') +
       (stats.length
         ? '<div class="row"><button id="first">1회 다시 보기</button>' +
           (stats.length > 1 ? '<button id="final">' + stats.length + '회 다시 보기</button>' : '') +
           '</div>'
-        : '')
+        : '') +
+      '<details><summary>' +
+      esc(getTitle()) +
+      ' · 올바른 자세</summary>' +
+      guideHtml(state.exercise) +
+      '</details>'
   )
+  // 피드백을 누르면 문제가 보이는 반복의 그 장면으로 이동한다.
+  $('feedback')
+    .querySelectorAll('[data-f]')
+    .forEach(button => {
+      button.onclick = () => {
+        const finding = report.findings[+button.dataset.f]
+        const i = finding.reps[0]
+        if (i == null || !state.reps[i]) return
+        selected = i
+        segment = [state.reps[i].a, state.reps[i].e]
+        list()
+        jump(finding.t ?? state.reps[i].c, true)
+        if ($('player').getBoundingClientRect().bottom < 160) $('player').scrollIntoView({ block: 'start' })
+      }
+    })
   if (stats.length) click('first', () => review(0, true))
   if (stats.length > 1) click('final', () => review(stats.length - 1, true))
+  persist(current)
   draw()
 }
 function compare(first = 0, last = stats.length - 1) {
@@ -1245,23 +1307,118 @@ function compare(first = 0, last = stats.length - 1) {
 }
 click('compare', () => compare())
 click('compareNav', () => compare())
-function record() {
+// ───────────── 기기 저장과 누적 기록 ─────────────
+// 목록에 보여 줄 요약. 영상 원본과 관절 좌표는 들어가지 않는다.
+function summaryOf() {
+  const mean = k => avg(stats.map(r => r[k]).filter(Number.isFinite))
+  return {
+    key: keyOf(state.id),
+    saved: new Date().toISOString(),
+    when: state.when || Date.now(),
+    name: state.name,
+    title: getTitle(),
+    exercise: state.exercise,
+    signal: key,
+    unit: squat() ? '°' : unit(key),
+    reps: stats.length,
+    avgTotal: mean('total'),
+    avgRom: mean('rom'),
+    counts: report.counts,
+    findings: report.findings.map(({ level, title, text }) => ({ level, title, text })),
+    method: state.method || 'MediaPipe'
+  }
+}
+// 같은 영상을 다시 열었을 때 복원할 내용.
+function recordOf() {
+  const { id, lo, hi, side, frames, reps, exercise, signal, direction, autoSide, customName, method } = state
+  return {
+    version: 'form-lab/0.7',
+    id,
+    lo,
+    hi,
+    side,
+    frames,
+    reps,
+    exercise,
+    signal,
+    direction,
+    autoSide,
+    customName,
+    method
+  }
+}
+// 분석이 바뀔 때마다 잠시 뒤 자동 저장한다. 예시 체험은 저장하지 않는다.
+function persist(summary) {
+  if (!v || !state.frames.length) return
+  if (pending && pending.summary.key !== summary.key) flush()
+  pending = { summary, record: recordOf() }
+  clearTimeout(saveTimer)
+  saveTimer = setTimeout(flush, 700)
+}
+function flush() {
+  clearTimeout(saveTimer)
+  const job = pending
+  pending = null
+  if (!job) return Promise.resolve()
+  return saveSession(job.summary, job.record)
+    .then(loadSessions)
+    .catch(() => toast('기기에 저장하지 못했습니다. 사생활 보호 모드이거나 저장 공간이 부족할 수 있습니다.'))
+}
+const loadSessions = () =>
+  listSessions()
+    .then(list => (sessions = list))
+    .catch(() => (sessions = []))
+loadSessions()
+addEventListener('pagehide', flush)
+function applyRecord(data) {
+  Object.assign(state, data)
+  history = []
+  segment = anchor = null
+  selected = 0
+  loop = false
+  $('lo').value = state.lo
+  $('hi').value = state.hi
+  sync()
+  compute()
+  $('joint').value = String(defaultJoint())
+  $('metric').value = key === 'manual' ? 'trunk' : key
+  modal.close()
+  view('work')
+  jump(state.reps[0]?.c ?? state.lo)
+}
+async function record() {
+  await flush()
+  await loadSessions()
   open(
     '운동 기록',
-    '<p>분석 좌표와 반복 경계를 JSON으로 저장합니다. 원본 영상은 포함되지 않습니다. 복원하려면 같은 영상을 먼저 여세요.</p><div class="row"><button id="export" class="cta">기록 내보내기</button><button id="restore">기록 복원</button></div><button id="choose">영상 선택</button><p id="error" class="fail"></p>'
+    '<p>분석이 끝나면 결과가 이 기기에 자동으로 쌓입니다. 영상 원본은 저장하지 않으며, 같은 영상을 다시 열면 분석이 그대로 복원됩니다.</p><div id="history">' +
+      historyHtml(sessions) +
+      '</div><details><summary>파일로 내보내기·가져오기</summary><p>다른 기기로 옮기거나 따로 보관할 때 JSON 파일을 사용합니다. 가져오려면 같은 영상을 먼저 여세요.</p><div class="row"><button id="export">기록 내보내기</button><button id="restore">기록 가져오기</button></div></details><button id="choose" class="cta wide">영상 선택</button><p id="error" class="fail"></p>'
   )
   $('export').disabled = !state?.frames.length
   $('restore').disabled = !state
+  $('history')
+    .querySelectorAll('[data-del]')
+    .forEach(button => {
+      button.onclick = async () => {
+        if (!confirm('이 기록을 기기에서 삭제할까요? 되돌릴 수 없습니다.')) return
+        await deleteSession(button.dataset.del).catch(() => {})
+        await loadSessions()
+        button.closest('details').remove()
+        if (!sessions.length) html('history', historyHtml(sessions))
+      }
+    })
   click('choose', choose)
   click('restore', () => $('json').click())
   click('export', () => {
     const data = {
-      version: 'form-lab/0.6',
+      version: 'form-lab/0.7',
       view: squat() ? 'side' : 'unspecified',
       ...state,
       stats,
       note,
       coaching: coaching(0, stats.length - 1),
+      feedback: report.findings,
       saved: new Date().toISOString()
     }
     const blob = new Blob([JSON.stringify(data)], { type: 'application/json' })
@@ -1282,20 +1439,7 @@ $('json').onchange = async e => {
     if (file.size > 16000000) throw Error('16MB 이하의 기록을 선택하세요.')
     const data = restore(JSON.parse(await file.text()), state.id)
     if (!replaceOK()) return
-    Object.assign(state, data)
-    history = []
-    segment = anchor = null
-    selected = 0
-    loop = false
-    $('lo').value = state.lo
-    $('hi').value = state.hi
-    sync()
-    compute()
-    $('joint').value = String(defaultJoint())
-    $('metric').value = key === 'manual' ? 'trunk' : key
-    modal.close()
-    view('work')
-    jump(state.reps[0]?.c ?? state.lo)
+    applyRecord(data)
     toast('분석 기록을 복원했습니다.')
   } catch (err) {
     put('error', err instanceof SyntaxError ? 'JSON 형식이 잘못되었습니다.' : err.message)

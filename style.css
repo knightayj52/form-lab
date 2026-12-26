@@ -1,3 +1,4 @@
+/* © 2026 영쌤클래스 · 교육용으로 제작 · 무단 복제·재배포 금지 */
 :root {
   color-scheme: dark;
   --bg: #0b0c0e;
@@ -968,4 +969,151 @@ dialog .form label {
     right: 6px;
     top: 6px;
   }
+}
+
+/* v0.7 · 자세 안내, 피드백, 누적 기록 */
+#formGuide {
+  margin-bottom: 8px;
+}
+.shoot {
+  color: var(--text) !important;
+}
+.shoot b {
+  color: var(--lime);
+}
+.points {
+  margin: 10px 0;
+  padding-left: 22px;
+  font-size: 15px;
+  line-height: 1.65;
+  color: #dde1e5;
+}
+.points li + li {
+  margin-top: 4px;
+}
+.mistakes {
+  font-size: 13px !important;
+  color: var(--muted) !important;
+}
+.findings {
+  display: grid;
+  gap: 8px;
+  margin: 10px 0 14px;
+}
+.finding {
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 10px;
+  width: 100%;
+  padding: 12px;
+  text-align: left;
+  white-space: normal;
+  font-weight: 400;
+  font-size: 14px;
+  line-height: 1.55;
+  color: #dde1e5;
+  background: #1f2226;
+  border-color: #2f3338;
+}
+.finding i {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin-top: 1px;
+  border-radius: 50%;
+  align-items: center;
+  justify-content: center;
+  font: 800 13px/1 Arial, sans-serif;
+  color: #111509;
+  background: var(--lime);
+}
+.finding.warn {
+  border-color: #6d5522;
+  background: #272115;
+}
+.finding.warn i {
+  background: #ffc457;
+}
+.finding.info i {
+  background: #8fd3ff;
+}
+.finding b {
+  display: block;
+  color: var(--text);
+  font-size: 15px;
+}
+.finding em {
+  margin-left: 8px;
+  font-style: normal;
+  font-weight: 600;
+  font-size: 12px;
+  color: var(--lime);
+}
+.finding.warn em {
+  color: #ffc457;
+}
+.finding.info em {
+  color: #8fd3ff;
+}
+#feedback h4 {
+  margin: 16px 0 4px;
+  font-size: 14px;
+  color: var(--muted);
+}
+#feedback details {
+  margin-top: 6px;
+}
+.trend {
+  color: var(--lime) !important;
+}
+.flag {
+  width: 15px;
+  height: 15px;
+  margin-left: 4px;
+  border-radius: 50%;
+  align-items: center;
+  justify-content: center;
+  font: 800 10px/1 Arial, sans-serif;
+  color: #1c1505;
+  background: #ffc457;
+}
+#history {
+  max-height: 48dvh;
+  overflow: auto;
+  margin-bottom: 14px;
+}
+.session {
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+.session summary b {
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.session summary small {
+  display: block;
+  font-weight: 400;
+}
+.session ul {
+  margin: 10px 0;
+  padding-left: 18px;
+  font-size: 14px;
+  line-height: 1.6;
+  color: #dde1e5;
+}
+.session li.warn b {
+  color: #ffc457;
+}
+.session li.good b {
+  color: var(--lime);
+}
+.session li.info b {
+  color: #8fd3ff;
+}
+footer {
+  margin-top: 28px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--muted);
 }

@@ -1,5 +1,6 @@
+// © 2026 영쌤클래스 · 교육용으로 제작 · 무단 복제·재배포 금지
 const prefix = 'form-lab-shell-',
-  cacheName = prefix + '060b'
+  cacheName = prefix + '070a'
 const shell = [
   '',
   'index.html',
@@ -16,7 +17,10 @@ const shell = [
   'squat.js',
   'profiles.js',
   'motion.js',
-  'movie.js'
+  'movie.js',
+  'coach.js',
+  'views.js',
+  'store.js'
 ].map(x => new URL(x, self.registration.scope).href)
 self.addEventListener('install', e =>
   e.waitUntil(

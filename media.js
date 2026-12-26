@@ -1,3 +1,4 @@
+// © 2026 영쌤클래스 · 교육용으로 제작 · 무단 복제·재배포 금지
 import { pick, nearest } from './engine.js'
 // MP4/MOV의 표시 시간표를 읽는다. 복잡한 편집 목록 또는 불일치 시 근사 탐색으로 돌아간다.
 export async function timings(file, duration) {

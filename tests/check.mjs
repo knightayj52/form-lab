@@ -208,3 +208,118 @@ test('custom records retain settings, reject unknown modes, recover v0.4', () =>
   assert.throws(() => restore({ ...custom, signal: 'invalid' }, id))
   assert.equal(restore(record, id).exercise, 'squat')
 })
+
+// ───────────── v0.7 · 자세 피드백과 기록 ─────────────
+import { coach, guides } from '../coach.js'
+import { historyHtml, trendText, esc } from '../views.js'
+const byTitle = (report, title) => report.findings.find(f => f.title === title)
+// 옆에서 본 덤벨컬: 팔꿈치 흔들림(drift), 상체 반동(lean), 굽히고 펴는 각도를 정해 만든다.
+function curlSet({ drift = 0, lean = 0, top = 45, bottom = 165 } = {}) {
+  return Array.from({ length: 121 }, (_, i) => {
+    const t = i / 10,
+      phase = (1 - Math.cos((2 * Math.PI * t) / 3)) / 2,
+      tilt = (lean * phase * Math.PI) / 180,
+      swing = (drift * phase * Math.PI) / 180
+    const shoulder = point(300 + 200 * Math.sin(tilt), 420 - 200 * Math.cos(tilt))
+    const elbow = point(shoulder.x + 110 * Math.sin(swing), shoulder.y + 110 * Math.cos(swing))
+    const inner = ((bottom + (top - bottom) * phase) * Math.PI) / 180
+    const ux = (shoulder.x - elbow.x) / 110,
+      uy = (shoulder.y - elbow.y) / 110
+    const wrist = point(
+      elbow.x + 100 * (ux * Math.cos(inner) - uy * Math.sin(inner)),
+      elbow.y + 100 * (ux * Math.sin(inner) + uy * Math.cos(inner))
+    )
+    return { t, p: { 11: shoulder, 13: elbow, 15: wrist, 23: point(300, 420) } }
+  })
+}
+function review(frames, exercise, signal, direction) {
+  const state = { frames, exercise, signal, direction, autoSide: false, side: 0, id: { ...id, height: 900 } }
+  const { rows, key, base } = describe(state)
+  const found = cycles(rows, key, direction, 900).reps
+  return coach({ ...state, reps: found, stats: found.map(r => summarize(rows, r, key)), base })
+}
+test('squat feedback: shallow last rep is reported, sound points are praised', () => {
+  const report = coach({
+    exercise: 'squat',
+    signal: 'knee',
+    direction: -1,
+    frames,
+    reps,
+    stats: reps.map(r => metrics(rows, r)),
+    base: 1
+  })
+  assert.deepEqual(byTitle(report, '앉는 깊이').reps, [3])
+  assert.equal(byTitle(report, '가동범위 유지').level, 'warn')
+  for (const title of ['상체 각도', '일어나는 순서', '뒤꿈치'])
+    assert.equal(byTitle(report, title).level, 'good')
+  assert.equal(report.counts.good + report.counts.warn + report.counts.info, report.findings.length)
+})
+test('curl feedback separates clean reps from swinging, short-range reps', () => {
+  const clean = review(curlSet(), 'curl', 'elbow', -1)
+  assert.ok(clean.findings.length >= 5 && clean.findings.every(f => f.level === 'good'))
+  const sloppy = review(curlSet({ drift: 45, lean: 18, top: 80, bottom: 140 }), 'curl', 'elbow', -1)
+  for (const title of ['팔꿈치 고정', '올리는 범위', '내리는 범위', '상체 고정'])
+    assert.equal(byTitle(sloppy, title).level, 'warn')
+  assert.equal(sloppy.findings[0].level, 'warn')
+})
+test('push-up body line: sagging and piking hips are told apart', () => {
+  const set = offset =>
+    Array.from({ length: 61 }, (_, i) => {
+      const bend = (1 - Math.cos((2 * Math.PI * i) / 30)) / 2
+      const shoulder = point(200, 300 + 60 * bend),
+        ankle = point(700, 420)
+      const elbow = point(200 + 70 * bend, 360 + 30 * bend),
+        wrist = point(200, 420)
+      const hip = point(450, (shoulder.y + ankle.y) / 2 + offset * bend)
+      return { t: i / 10, p: { 11: shoulder, 13: elbow, 15: wrist, 23: hip, 25: point(580, 400), 27: ankle } }
+    })
+  const line = offset => byTitle(review(set(offset), 'pushup', 'chest', 1), '몸 일직선')
+  assert.equal(line(0).level, 'good')
+  assert.match(line(70).text, /처집니다/)
+  assert.match(line(-80).text, /들립니다/)
+})
+test('every exercise has a guide and coach never throws on unrelated footage', () => {
+  for (const exercise of Object.keys(profiles)) {
+    assert.ok(guides[exercise].points.length >= 3 && guides[exercise].view)
+    const [, signal, direction] = profiles[exercise]
+    assert.ok(Array.isArray(review(frames, exercise, signal, direction).findings))
+    assert.ok(Array.isArray(review(curlSet(), exercise, signal, direction).findings))
+  }
+  assert.deepEqual(coach({ exercise: 'squat', frames: [], reps: [], stats: [], base: 0 }).findings, [])
+})
+test('records: 0.7 accepted, duration tolerance, history markup escapes names', () => {
+  const saved = {
+    ...record,
+    version: 'form-lab/0.7',
+    exercise: 'squat',
+    signal: 'knee',
+    direction: -1,
+    autoSide: false,
+    customName: ''
+  }
+  assert.equal(restore(saved, { ...id, duration: id.duration + 0.05 }).reps.length, 4)
+  assert.throws(() => restore(saved, { ...id, duration: id.duration + 0.5 }))
+  const counts = { good: 1, warn: 2, info: 0 }
+  const item = {
+    key: 'k',
+    when: 0,
+    saved: '',
+    name: '<img src=x>',
+    title: '스쿼트',
+    exercise: 'squat',
+    signal: 'knee',
+    unit: '°',
+    reps: 5,
+    avgRom: 90,
+    counts,
+    findings: [{ level: 'warn', title: '깊이', text: '<b>' }]
+  }
+  const markup = historyHtml([item])
+  assert.ok(!markup.includes('<img') && markup.includes('&lt;img') && markup.includes('고칠 점 2'))
+  assert.equal(esc('"\'&'), '&quot;&#39;&amp;')
+  assert.match(
+    trendText(item, { ...item, reps: 8, counts: { ...counts, warn: 1 }, avgRom: 101 }),
+    /반복 5 → 8회, 고칠 점 2 → 1개, 평균 가동범위 90° → 101°/
+  )
+  assert.equal(trendText(undefined, item), '')
+})
