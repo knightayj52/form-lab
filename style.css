@@ -1024,7 +1024,9 @@ dialog .form label {
   border-radius: 50%;
   align-items: center;
   justify-content: center;
-  font: 800 13px/1 Arial, sans-serif;
+  font:
+    800 13px/1 Arial,
+    sans-serif;
   color: #111509;
   background: var(--lime);
 }
@@ -1074,7 +1076,9 @@ dialog .form label {
   border-radius: 50%;
   align-items: center;
   justify-content: center;
-  font: 800 10px/1 Arial, sans-serif;
+  font:
+    800 10px/1 Arial,
+    sans-serif;
   color: #1c1505;
   background: #ffc457;
 }
