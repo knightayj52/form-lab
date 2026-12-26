@@ -1,4 +1,4 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0b0c0e"><title>FORM LAB · 스쿼트 자세 분석</title><link rel="icon" href="mark.svg"><link rel="manifest" href="manifest.webmanifest"><link rel="stylesheet" href="style.css"></head>
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0b0c0e"><title>FORM LAB · 운동 자세 분석</title><link rel="icon" href="mark.svg"><link rel="manifest" href="manifest.webmanifest"><link rel="stylesheet" href="style.css"></head>
 <body>
 <header><div class="wrap"><button class="brand" id="brand"><img src="mark.svg" alt="">FORM<span>LAB</span></button>
 <nav><button id="homeNav" class="active">홈</button><button id="workNav">운동 분석</button><button id="compareNav">영상 비교</button><button id="recordNav">운동 기록</button></nav>
@@ -14,20 +14,27 @@
 <path d="M691 641A132 132 0 0 0 749 710L815 595Z" fill="#beff28" opacity=".19"/><path d="M691 641A132 132 0 0 0 749 710" stroke="#c3ff3c" stroke-width="4"/>
 <path d="M836 594L951 531H1000" stroke="#c3ff3c" stroke-width="2.5"/><rect x="1000" y="492" width="196" height="79" rx="13" fill="#10130e" stroke="#baff32" stroke-width="2"/><text x="1024" y="544" fill="#c4ff42" font-size="38" font-weight="700">무릎 40°</text>
 </svg></div>
-<div class="intro"><div class="eyebrow"><i data-i="bar"></i> SQUAT <b>/</b> SIDE VIEW</div>
-<h1>스쿼트 자세 분석</h1><p>운동 영상에서 반복 동작을 나누고<br>무릎 각도와 움직임의 변화를 확인하세요.</p>
-<div class="row"><button class="cta" id="upload" data-i="upload">영상 선택</button><button id="demo" data-i="demo">예시 체험</button></div>
+<div class="intro"><div class="eyebrow"><i data-i="bar"></i> MOTION <b>/</b> ANALYSIS</div>
+<h1>운동 자세 분석</h1><p>운동 영상에서 반복 동작을 나누고<br>관절 각도와 움직임의 변화를 확인하세요.</p><label class="sport">운동 선택<select id="sport" aria-label="운동 선택"></select></label><small id="hint"></small>
+<div class="row"><button class="cta" id="upload" data-i="upload">영상 선택</button><button id="demo" data-i="demo">스쿼트 예시</button></div>
 <small class="privacy" data-i="lock">영상은 이 기기에서만 분석됩니다.</small></div>
 <small class="caption">자세 표시 예시</small></section>
 <div class="title"><h2>촬영 가이드</h2><button id="guide" class="plain" data-i="info">자세히 보기</button></div>
 <section class="tips">
-<article><i data-i="side"></i><div><h3>정확한 측면에서</h3><p>몸의 옆면이 보이게 촬영하세요.</p></div></article>
+<article><i data-i="side"></i><div><h3>관절이 보이게</h3><p>팔과 다리가 겹치지 않게 촬영하세요.</p></div></article>
 <article><i data-i="frame"></i><div><h3>머리부터 발끝까지</h3><p>전신이 항상 화면 안에 있어야 해요.</p></div></article>
-<article><i data-i="tripod"></i><div><h3>카메라는 고정하고</h3><p>선 자세로 시작하고 끝내세요.</p></div></article></section>
+<article><i data-i="tripod"></i><div><h3>카메라는 고정하고</h3><p>시작과 끝에 잠시 멈춰 주세요.</p></div></article></section>
 <div id="resume" hidden><button id="back">진행 중인 분석 열기</button></div>
 </main>
 <main id="work" class="wrap" hidden>
-<div class="title"><div><h2>스쿼트 <span>· 측면</span></h2><small id="filename"></small></div><div class="row"><button id="change" data-i="upload">영상 변경</button><button id="save" data-i="save">기록</button></div></div>
+<div class="title"><div><h2 id="workTitle"></h2><small id="filename"></small></div><div class="row"><button id="change" data-i="upload">영상 변경</button><button id="save" data-i="save">기록</button></div></div>
+<section class="box" id="config">
+<div class="row"><select id="exercise" aria-label="운동 변경"></select>
+<input type="text" id="customName" aria-label="운동 이름" placeholder="운동 이름 입력" maxlength="40" hidden>
+<label id="signalBox">반복 기준 <select id="signal"></select></label>
+<label id="dirBox">시작 후 <select id="direction"><option value="0">자동</option><option value="1">증가 ↓</option><option value="-1">감소 ↑</option></select></label>
+<label id="autoBox"><input id="autoSide" type="checkbox" checked>좌우 자동 선택</label></div>
+<small id="configHelp"></small></section>
 <div class="layout">
 <div class="left">
 <section class="player" id="player"><div id="stage">
@@ -38,11 +45,11 @@
 <div class="row"><button class="icon" id="prev" data-i="prev" aria-label="이전 프레임"></button><button class="icon cta" id="play" data-i="play" aria-label="재생"></button><button class="icon" id="next" data-i="next" aria-label="다음 프레임"></button>
 <output id="clock"></output><select id="rate" aria-label="재생 속도"><option value="0.1">0.1×</option><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option selected value="1">1×</option><option value="2">2×</option></select><button id="loop" class="icon" data-i="loop" aria-label="구간 반복"></button><button class="icon" id="full" data-i="full" aria-label="전체 화면"></button></div></div></section>
 <div class="angles" id="angles"></div>
-<section id="setup" class="box"><div class="title"><h3>분석 구간</h3><small id="accuracy"></small></div>
+<button class="wide" id="movie" data-i="save" hidden>분석 영상 저장</button><section id="setup" class="box"><div class="title"><h3>분석 구간</h3><small id="accuracy"></small></div>
 <div class="row" id="range"><label>시작 <input type="number" min="0" step=".01" id="lo"> 초</label><button id="setLo">현재로</button><label>끝 <input type="number" min="0" step=".01" id="hi"> 초</label><button id="setHi">현재로</button></div>
 <p id="anchorText">여러 명이면 시작 장면에서 운동자의 몸통을 눌러 주세요.</p>
 <div class="row"><button id="target" data-i="frame">대상 선택</button><button id="analyze" class="cta" data-i="scan">분석 시작</button></div><small>최대 180초 · 첫 모델 로드 시 인터넷 필요</small></section>
-<section class="box" id="plotBox" hidden><div class="title"><h3>동작 그래프</h3><select id="metric" aria-label="그래프 항목"><option value="knee">무릎 각도 °</option><option value="hip">고관절 각도 °</option><option value="ankle">발목 각도 °</option><option value="trunk">몸통 기울기 °</option><option value="y">고관절 위치 px</option><option value="diff">좌우 무릎 차이 °</option><option value="bar">바벨 위치 px</option></select></div>
+<section class="box" id="plotBox" hidden><div class="title"><h3>동작 그래프</h3><select id="metric" aria-label="그래프 항목"><option value="pull">하이로우 손목 세로 px</option><option value="elbow">팔꿈치 각도 °</option><option value="shoulder">어깨 각도 °</option><option value="left">왼손목 세로 px</option><option value="right">오른손목 세로 px</option><option value="wristY">손목 세로 px</option><option value="wristX">손목 가로 px</option><option value="chest">어깨 세로 px</option><option value="footY">발목 세로 px</option><option value="footX">발목 가로 px</option><option value="knee">무릎 각도 °</option><option value="hip">고관절 각도 °</option><option value="ankle">발목 각도 °</option><option value="trunk">몸통 기울기 °</option><option value="y">고관절 위치 px</option><option value="diff">좌우 무릎 차이 °</option><option value="bar">바벨 위치 px</option></select></div>
 <canvas id="plot" width="900" height="210"></canvas><small>그래프를 누르면 그 장면으로 이동합니다. 빈 구간은 측정 불가입니다.</small></section>
 <details class="box" id="tools"><summary>표시 설정 및 관절 보정</summary>
 <div class="row"><label>기준 <select id="side"><option value="0">왼쪽</option><option value="1">오른쪽</option></select></label><label><input type="checkbox" id="lines" checked> 기준선</label><label><input type="checkbox" id="trace"> 선택점 궤적</label><label><input type="checkbox" id="center"> 골반 중심</label></div>

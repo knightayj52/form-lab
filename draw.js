@@ -1,3 +1,4 @@
+import {motionRow} from './motion.js'
 import {clamp,good,nearest,measure} from './engine.js'
 export const icons={
 bar:'M3 8V16 M6 5V19 M18 5V19 M21 8V16 M6 12H18 M1 12H3 M21 12H23',
@@ -46,7 +47,7 @@ function mannequin(g,p){
  }
 }
 export function render(canvas,source,frame,frames,opt){
- const rect=canvas.getBoundingClientRect(),W=Math.round(rect.width*2),H=Math.round(rect.height*2)
+ const rect=opt.rect||canvas.getBoundingClientRect(),W=Math.round(rect.width*2),H=Math.round(rect.height*2)
  if(!W||!H)return
  if(canvas.width!==W||canvas.height!==H){canvas.width=W;canvas.height=H}
  const g=canvas.getContext('2d'),w=source?.videoWidth||960,h=source?.videoHeight||540,p=frame?.p||{},s=opt.side
@@ -57,15 +58,15 @@ export function render(canvas,source,frame,frames,opt){
  g.save();g.setTransform(z,0,0,z,dx,dy);g.lineCap='round';g.beginPath();g.rect(0,0,w,h);g.clip()
  if(source){if(source.readyState>=2)g.drawImage(source,0,0,w,h)}
  else mannequin(g,demoFrame(frame?.t||0).p)
- const u=2/z
+ const u=(opt.scale||2)/z,squat=!opt.exercise||opt.exercise==='squat',upper=opt.exercise==='highrow'||['elbow','shoulder','wristX','wristY','chest','manual'].includes(opt.key)
  if(opt.overlay&&frame){
   if(opt.lines){
-   const k=p[25+s],hip=p[23+s]
-   if(k)line(g,{x:0,y:k.y},{x:w,y:k.y},'#ffffff9a',u,true)
-   if(hip)line(g,{x:hip.x,y:0},{x:hip.x,y:h},'#ffffff9a',u,true)
+   const k=p[(upper?11:25)+s],hip=p[23+s]
+   if(good(k))line(g,{x:0,y:k.y},{x:w,y:k.y},'#ffffff9a',u,true)
+   if(good(hip))line(g,{x:hip.x,y:0},{x:hip.x,y:h},'#ffffff9a',u,true)
   }
   for(const [a,b] of edges){
-   const weak=!good(p[a])||!good(p[b])
+   const weak=!good(p[a])||!good(p[b])||upper&&[13,14,15,16].includes(b)&&motionRow(frame,b%2?0:1).hidden
    line(g,p[a],p[b],weak?'#ffcc75':a%2===1-s?lime:'#c6d6de99',2.5*u,weak)
   }
   for(const k of new Set([...edges.flat(),33])){
@@ -77,14 +78,15 @@ export function render(canvas,source,frame,frames,opt){
    let last
    for(const f of frames){
     if(f.t>frame.t)break
+    if(key!==33&&f.t<frame.t-1.7)continue
     let q=f.p[key]
     if(key===-1&&good(f.p[23])&&good(f.p[24]))q={x:(f.p[23].x+f.p[24].x)/2,y:(f.p[23].y+f.p[24].y)/2,v:1}
     if(good(q)){line(g,last,q,key===-1?'#ffb752':blue,2*u,key===33);last=q}
     else if(key!==33)last=null
    }
   }
-  const m=measure(frame,s)
-  for(const [pt,n,dir] of [[p[25+s],m.knee,1],[p[23+s],m.hip,-1]]){
+  const m=motionRow(frame,s)
+  for(const [pt,n,dir] of (upper?[[p[13+s],m.elbow,1],[p[23+s],m.trunk,-1]]:[[p[25+s],m.knee,1],[p[23+s],m.hip,-1]])){
    if(n==null)continue
    const x=clamp(pt.x+(dir===1?10:-69)*u,-dx/z,(W-dx)/z-58*u),y=clamp(pt.y,14*u-dy/z,(H-dy)/z-14*u)
    g.fillStyle='#0a1012e8';g.fillRect(x,y-12*u,57*u,24*u);g.fillStyle=lime;g.font='bold '+15*u+'px sans-serif';g.fillText(fmt(n),x+8*u,y+5*u)

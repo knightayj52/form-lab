@@ -1,0 +1,12 @@
+// Presets select an observable signal, with a manual option for holds and one-off movements.
+export const profiles={
+ squat:['스쿼트 · 측면','knee',-1],highrow:['하이로우 머신','pull',1],
+ custom:['모든 운동 · 직접 입력','auto',0],hold:['정적 자세 · 자유 동작','manual',0],
+ deadlift:['데드리프트','hip',1],bench:['벤치프레스','elbow',-1],
+ overhead:['오버헤드프레스','wristY',-1],row:['바벨로우','elbow',-1],
+ pullup:['턱걸이','elbow',-1],pushup:['푸시업','elbow',-1],
+ lunge:['런지','knee',-1],curl:['덤벨컬','elbow',-1],
+ lateral:['사이드 레터럴 레이즈','shoulder',1],legpress:['레그프레스','knee',-1],
+ lat:['랫풀다운','wristY',1]
+}
+export const signals={auto:'자동 선택',elbow:'팔꿈치 각도',shoulder:'어깨 각도',knee:'무릎 각도',hip:'고관절 각도',trunk:'몸통 기울기',wristX:'손목 가로',wristY:'손목 세로',y:'골반 세로',footY:'발목 세로',footX:'발목 가로',chest:'어깨 세로',manual:'구간 직접 표시'}

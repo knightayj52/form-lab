@@ -5,7 +5,7 @@ import {icon,fmt,demoFrame,render,chart} from './draw.js'
 const $=id=>document.getElementById(id),put=(id,txt)=>$(id).textContent=txt,html=(id,txt)=>$(id).innerHTML=txt
 const click=(id,fn)=>$(id).onclick=fn,on=(id,state)=>$(id).classList.toggle('on',state)
 const secs=x=>fmt(x,2,'초'),num=x=>fmt(x,2,''),px=x=>fmt(x,0,'px')
-const phases=['준비','하강','최저점','상승','기립'],keys=['a','b','c','d','e']
+const keys=['a','b','c','d','e']
 const explain='무릎은 고관절–무릎–발목, 고관절은 어깨–고관절–무릎, 발목은 무릎–발목–발끝의 화면상 내각입니다. 몸통은 어깨와 고관절을 잇는 선이 수직선과 이루는 각도입니다. 가동범위는 반복 중 무릎 최대 내각과 최소 내각의 차입니다. 픽셀 위치는 위에서 아래로 커집니다. MediaPipe 가시성 0.6 미만 또는 MoveNet 신뢰도 0.35 미만은 계산에서 제외합니다. 스페이스로 재생·정지, 좌우 방향키로 한 프레임씩 이동합니다.'
 put('explain',explain);put('warning',note)
 document.querySelectorAll('[data-i]').forEach(b=>b.insertAdjacentHTML('afterbegin',icon(b.dataset.i)))
@@ -15,10 +15,100 @@ const modal=$('modal')
 function open(title,body,dual=false){pause();modal.classList.toggle('dual',dual);put('modalTitle',title);html('body',body);modal.showModal()}
 click('close',()=>modal.close())
 modal.onclose=()=>{html('body','');if(!$('work').hidden)draw()}
-function help(){open('측면 스쿼트 촬영 가이드','<h3>휴대폰을 고정하세요.</h3><p>허리 높이에서 몸의 옆면을 수평으로 촬영하세요. 거울에 다른 사람이 비치거나 원판이 몸통을 가리는 구도를 피하세요.</p><h3>한 세트를 담으세요.</h3><p>머리와 발끝 주변에 여백을 두고, 곧게 선 자세를 앞뒤로 2초씩 남기세요. 첫 테스트는 15~30초, 4~6회가 좋습니다.</p><h3>영상 선택</h3><p>기기에서 재생할 수 있는 MP4(H.264)를 권장합니다. 최대 180초 구간을 초당 약 8~12번 분석합니다.</p><button class="cta wide" id="choose">영상 선택</button>');click('choose',choose)}
+function help(){open('운동 영상 촬영 가이드','<h3>'+profiles[$('sport').value][0]+'</h3><p>'+hint($('sport').value)+'</p><p>카메라를 고정하고 준비와 복귀를 포함하세요. 한 명의 전신이 잘 보이는 H.264 MP4를 권장합니다. 최대 180초 구간을 초당 약 8~12회 분석합니다.</p><button class="cta wide" id="choose">영상 선택</button>');click('choose',choose)}
 click('guide',help)
-click('settings',()=>{open('설정 및 도움말','<h3>프레임 간격 설정</h3><p>표시 시간표가 없는 영상에서만 근사 탐색에 사용합니다.</p><label>추정 FPS <input type="number" min="1" max="240" id="fps" value="'+fps+'"></label><p>'+explain+'</p><p>'+note+'</p><small>FORM LAB v0.4 · 로그인 없이 기기에서 처리됩니다. Google Drive 연동은 포함되지 않았습니다.</small>');$('fps').onchange=e=>{fps=clamp(+e.target.value||25,1,240);e.target.value=fps;if(state)updateAccuracy()}})
+click('settings',()=>{open('설정 및 도움말','<h3>프레임 간격 설정</h3><p>표시 시간표가 없는 영상에서만 근사 탐색에 사용합니다.</p><label>추정 FPS <input type="number" min="1" max="240" id="fps" value="'+fps+'"></label><p>'+($('explain').textContent)+'</p><p>'+note+'</p><small>FORM LAB v0.6 · 로그인 없이 기기에서 처리됩니다. Google Drive 연동은 포함되지 않았습니다.</small>');$('fps').onchange=e=>{fps=clamp(+e.target.value||25,1,240);e.target.value=fps;if(state)updateAccuracy()}})
 let state=null,v=null,pts=null,url='',time=0,playing=false,loop=false,segment=null,mode='',anchor=null,zoom=false,overlay=true,inverse,selected=0,history=[],rows=[],stats=[],issues=[],fps=25,tickId=0,last=0,preview=null,busy=false
+import {profiles,signals} from './profiles.js'
+import {describe,cycles,summarize,motionRow,unit} from './motion.js'
+import {recordVideo} from './movie.js'
+let key='knee',base=0
+const squat=()=>state?.exercise==='squat',high=()=>state?.exercise==='highrow'
+const phaseNames=()=>squat()?['준비','하강','최저점','상승','기립']:high()?['준비','당김','당김 끝','복귀','완료']:['시작','진행','기준점','후반','종료']
+const hint=k=>k==='squat'?'측면에서 전신과 발끝이 보이게 촬영하세요.':k==='highrow'?'한 팔씩 또는 양팔로 당기는 동작을 분석합니다. 양손목과 어깨를 화면에 담으세요.':k==='hold'?'유지 시간과 관절 움직임을 확인하고 원하는 구간을 표시하세요.':'관절과 이동 방향을 선택하거나 자동 분석을 사용하세요.'
+for(const id of ['sport','exercise'])for(const [k,[label]] of Object.entries(profiles))$(id).add(new Option(label,k))
+for(const [k,label] of Object.entries(signals))$('signal').add(new Option(label,k))
+$('sport').onchange=()=>put('hint',hint($('sport').value))
+$('sport').onchange()
+const config=exercise=>({exercise,signal:profiles[exercise][1],direction:profiles[exercise][2],autoSide:!['highrow','squat'].includes(exercise),customName:''})
+const metricName=()=>high()?'손목 세로':signals[key]
+const valueText=n=>fmt(n,0,unit(key))
+const defaultJoint=()=>squat()?25+base:high()?15:({knee:25,hip:23,y:23,footY:27,footX:27,trunk:11,chest:11,shoulder:13}[key]||15)+base
+const getTitle=()=>state.customName.trim()||profiles[state.exercise][0]
+const generic=()=>!squat()&&!high()
+function sync(){
+ $('exercise').value=state.exercise
+ $('customName').hidden=!['custom','hold'].includes(state.exercise)
+ $('customName').value=state.customName
+ $('signalBox').hidden=!generic()
+ $('dirBox').hidden=$('autoBox').hidden=!generic()||state.signal==='manual'
+ $('autoSide').checked=state.autoSide
+ $('direction').value=state.direction
+ $('signal').value=state.signal
+ put('workTitle',getTitle())
+ for(const option of $('metric').options)option.hidden=option.value==='pull'?!high():squat()&&['left','right','wristY','elbow','wristX','footY','footX','chest','shoulder'].includes(option.value)
+ put('configHelp',hint(state.exercise)+(generic()?' 세로 좌표는 아래로, 가로 좌표는 오른쪽으로 커집니다. 반복이 없으면 직접 표시를 선택하세요.':''))
+ put('explain',squat()?explain:'팔꿈치는 어깨–팔꿈치–손목, 어깨는 고관절–어깨–팔꿈치의 화면상 내각입니다. 손목이 겹치거나 팔이 짧게 투영되면 팔꿈치 각도를 숨깁니다. 몸통은 어깨와 고관절을 잇는 선의 수직선 대비 기울기입니다. '+(high()?'위쪽 손목의 세로 좌표로 당김과 복귀를 검출하고, 좌우 손목 이동 폭으로 사용한 팔을 추정합니다. ':'')+'이동 폭은 분석 구간의 최댓값과 최솟값의 차이입니다. 몸통 변화는 기울기의 10~90 백분위 차이입니다. 낮은 신뢰도는 수치에서 제외합니다. 스페이스로 재생하고 방향키로 프레임을 이동하세요.')
+ $('trace').checked=!squat()
+ $('joint').value=squat()?'26':'15'
+ $('metric').value=squat()?'knee':state.signal==='manual'?'trunk':state.signal==='auto'?'elbow':state.signal
+ $('player').classList.toggle('portrait',state.id.height>state.id.width)
+}
+function compute(){
+ if(squat()){base=state.side;key='knee';rows=state.frames.map(f=>measure(f,base));return detect(rows)}
+ const d=describe(state)
+ rows=d.rows;key=d.key;base=d.base
+ return cycles(rows,key,state.direction,state.id.height)
+}
+function recalculate(){
+ state.reps=compute().reps;selected=0;segment=null;loop=false
+ $('metric').value=key==='manual'?'trunk':key
+ $('joint').value=String(defaultJoint())
+}
+function configure(changes){
+ if(state.reps.length&&!confirm('현재 좌표로 반복 구간을 다시 계산합니다. 수정한 경계는 실행 취소로 복원할 수 있습니다.'))return sync()
+ pause();checkpoint();Object.assign(state,changes);sync();recalculate();refresh()
+}
+$('exercise').onchange=e=>configure(config(e.target.value))
+$('customName').oninput=e=>{state.customName=e.target.value;put('workTitle',getTitle())}
+$('signal').onchange=e=>configure({signal:e.target.value,direction:0})
+$('direction').onchange=e=>configure({direction:+e.target.value})
+$('autoSide').onchange=e=>configure({autoSide:e.target.checked})
+function active(t){
+ const i=stats.findIndex(r=>t>=r.a&&t<=r.e),r=stats[i]
+ const side=high()&&r?.arm==='오른팔'?1:high()&&r?.arm==='왼팔'?0:base
+ const labels=phaseNames()
+ const phase=r?(i+1)+'회 '+(r.arm||'')+' · '+labels[Math.abs(t-r.a)<.03?0:Math.abs(t-r.e)<.03?4:Math.abs(t-r.c)<.1||t>=r.b&&t<=r.d?2:t<r.b?1:3]:''
+ return {side,phase,r}
+}
+function details(r){
+ return (r.arm?r.arm+' · ':'')+(key==='manual'?'구간 길이 '+secs(r.total):metricName()+' 변화 폭 '+valueText(r.rom))+'<br>몸통 기울기 변화 '+fmt(r.sway)+' · 전체 '+secs(r.total)
+}
+function motionSummary(){
+ if(!rows.length)return '<h3>분석 준비</h3><p>'+hint(state.exercise)+'</p>'
+ const count=arm=>stats.filter(r=>r.arm===arm).length
+ const groups=['왼팔','오른팔','양팔','미확인'].filter(count).map(a=>{
+  const rs=stats.filter(r=>r.arm===a)
+  return a+' '+rs.length+'회'
+ }).join(' · ')
+ const firstLast=high()?['왼팔','오른팔','양팔'].map(a=>{
+  const ids=stats.flatMap((r,i)=>r.arm===a?[i]:[])
+  return ids.length>1?'<button data-pair="'+ids[0]+','+ids.at(-1)+'">'+a+' 첫 회와 마지막 회</button>':''
+ }).join(''):''
+ const manual=key==='manual'
+ const cells=[['분석 구간',secs(state.hi-state.lo)],[manual?'표시 구간':'검출 반복',stats.length+(manual?'개':'회')],['평균 시간',secs(avg(stats.map(r=>r.total)))],manual?['관절 표본',rows.length+'개']:['평균 변화 폭',valueText(avg(stats.map(r=>r.rom).filter(Number.isFinite)))]]
+ return '<h3>세트 요약</h3><div class="stats">'+cells.map(([a,b])=>'<div><small>'+a+'</small><b>'+b+'</b></div>').join('')+'</div><p class="green">'+(high()?groups:manual?'직접 표시':(base?'오른쪽':'왼쪽')+' 기준')+'</p><small>'+metricName()+' · '+(state.method==='MoveNet CPU'?'MoveNet CPU':'MediaPipe')+'<br>'+(high()?'가까이 겹친 손목은 팔꿈치 각도 비교에서 제외합니다.':manual?'반복 없이 관절과 시간을 확인할 수 있습니다.':'자동 구간을 확인하고 필요하면 기준을 바꿔 보세요.')+'</small>'+(firstLast?'<div class="row">'+firstLast+'</div>':'')
+}
+function motionFeedback(a,b){
+ if(!rows.length)return '분석할 구간을 정하고 분석 시작을 누르세요.'
+ if(!a)return key==='manual'?'재생 위치를 정하고 ＋ 추가로 시작·끝 시각을 지정하세요.':'영상에서 관절이 보이는지 확인하세요. 반복 검출이 어려우면 구간을 직접 추가하세요.'
+ if(!b||a===b)return '구간 길이는 '+secs(a.total)+'입니다. 단계 버튼으로 장면을 확인하세요.'
+ const diff='두 구간의 소요 시간은 '+secs(a.total)+', '+secs(b.total)+'입니다.'
+ if(key==='manual')return diff
+ if(high()&&a.arm!==b.arm)return diff+' 서로 다른 팔은 원근 차이가 있습니다. 같은 팔의 첫 회와 마지막 회를 선택해 비교하세요.'
+ return diff+' '+(a.rom==null||b.rom==null?'가림으로 변화 폭 비교를 보류합니다.':metricName()+' 변화 폭은 '+valueText(a.rom)+'에서 '+valueText(b.rom)+'로 바뀌었습니다.')
+}
+
 const current=()=>state?.frames.length?state.frames[nearest(state.frames,time)]:null
 function view(name){
  pause();$('home').hidden=name!=='home';$('work').hidden=name!=='work'
@@ -35,13 +125,13 @@ $('drop').ondrop=e=>{e.preventDefault();load(e.dataTransfer.files[0])}
 function reset(data,video,table,src){
  pause()
  if(url)URL.revokeObjectURL(url)
- state=data;v=video;pts=table;url=src;time=0;selected=0;history=[];zoom=loop=false;overlay=true;anchor=segment=null;mode='';preview=null
+ state={...config(video?$('sport').value:'squat'),...data};v=video;pts=table;url=src;time=0;selected=0;history=[];zoom=loop=false;overlay=true;anchor=segment=null;mode='';preview=null
  $('tools').open=false;$('metric').value='knee';$('side').value=state.side
  $('scrub').max=state.id.duration;put('filename',state.name)
  $('setup').hidden=!v;$('lo').value=state.lo;$('hi').value=state.hi
  put('anchorText','여러 명이면 시작 장면에서 운동자의 몸통을 눌러 주세요.')
  if(v){v.onseeked=()=>{if(!busy)draw()};v.onended=()=>{if(!loop){time=v.duration;pause();draw()}}}
- updateAccuracy();view('work')
+ sync();updateAccuracy();view('work')
 }
 function updateAccuracy(){put('accuracy',pts?'영상 표시 시각 사용':'근사 탐색 · '+fps+'fps')}
 function replaceOK(){return !state?.frames.length||confirm('현재 분석을 교체합니다. 저장하지 않은 작업은 사라집니다. 계속할까요?')}
@@ -124,17 +214,17 @@ document.addEventListener('keydown',e=>{
   e.preventDefault();e.key===' '?play():step(e.key==='ArrowLeft'?-1:1)
  }
 })
-function options(){return {side:state.side,zoom,overlay,lines:$('lines').checked,trace:$('trace').checked,joint:+$('joint').value,center:$('center').checked,anchor:mode==='target'||time===+$('lo').value?anchor:null}}
+function options(){const {side}=active(time);return {side,exercise:state.exercise,key,zoom,overlay,lines:$('lines').checked,trace:$('trace').checked,joint:high()&&+$('joint').value===15&&side===1?16:+$('joint').value,center:$('center').checked,anchor:mode==='target'||time===+$('lo').value?anchor:null}}
 function draw(){
  if(!state||$('work').hidden)return
  const f=preview||current(),near=f&&Math.abs(f.t-time)<.135?f:null
  inverse=render($('view'),v,near,state.frames,options())
- const m=near?measure(near,state.side):{}
- html('angles',['무릎','고관절','발목','몸통 기울기'].map((k,i)=>'<div><small>'+k+'</small><b>'+fmt([m.knee,m.hip,m.ankle,m.trunk][i])+'</b></div>').join(''))
+ const {side,phase:stage}=active(time)
+ const m=near?motionRow(near,side):{}
+ const items=squat()?['무릎','고관절','발목','몸통 기울기']:['팔꿈치','어깨','무릎','몸통 기울기']
+ html('angles',items.map((k,i)=>'<div><small>'+k+'</small><b>'+fmt((squat()?[m.knee,m.hip,m.ankle,m.trunk]:[m.elbow,m.shoulder,m.knee,m.trunk])[i])+'</b></div>').join(''))
  $('scrub').value=time;put('clock',num(time)+' / '+num(state.id.duration)+'s')
  on('zoom',zoom);on('loop',loop);on('target',mode==='target');on('editPoint',mode==='point');put('overlay',overlay?'원본':'분석')
- const i=state.reps.findIndex(r=>time>=r.a&&time<=r.e),r=state.reps[i]
- const stage=!r?'':(i+1)+'회 · '+(Math.abs(time-r.a)<.03?'준비':Math.abs(time-r.e)<.03?'기립':time<r.b?'하강':time<=r.d?'최저점':'상승')
  put('phase',mode==='point'?'보정 위치를 누르세요':mode==='target'?'몸통을 누르세요':stage||(!v?'예시 체험':''))
  if(rows.length&&!busy)chart($('plot'),rows,$('metric').value,time,state.lo,state.hi,state.reps)
 }
@@ -177,19 +267,19 @@ click('analyze',async()=>{
    $('bar').value=p;put('status',(cpu?'CPU 보조 분석 중 · ':'관절 추적 중 · ')+Math.round(p*100)+'%');time=f.t;preview=f;draw()
   },ctl.signal),new Promise((_,reject)=>ctl.signal.addEventListener('abort',()=>reject(ctl.signal.reason)))])
   const side=sideOf(frames)
-  const reps=detect(frames.map(f=>measure(f,side))).reps
-  Object.assign(state,{lo,hi,side,frames,reps,method});history=[];selected=0;segment=null;loop=false
+  const reps=[]
+  Object.assign(state,{lo,hi,side,frames,reps,method});recalculate();history=[];selected=0;segment=null;loop=false
   if(frames.at(-1).t<hi-.2)msg='운동자를 놓쳐 분석을 중단했습니다. 마지막 구간에서 대상을 다시 선택하세요.'
-  else msg='분석 완료 · '+reps.length+'회 검출'
-  end=reps[0]?.c??lo
+  else msg=key==='manual'?'관절 분석 완료 · 원하는 구간을 표시하세요.':'분석 완료 · '+state.reps.length+'회 검출'
+  end=state.reps[0]?.c??lo
  }catch(e){msg=ctl.signal.aborted?'분석을 취소했습니다. 이전 기록을 유지합니다.':e.message}
  finally{preview=null;busy=false;dialog.close();refresh();jump(end);toast(msg)}
 })
 function checkpoint(){
- history.push(JSON.stringify({frames:state.frames,reps:state.reps,side:state.side}))
+ history.push(JSON.stringify({frames:state.frames,reps:state.reps,side:state.side,exercise:state.exercise,signal:state.signal,direction:state.direction,autoSide:state.autoSide,customName:state.customName}))
  while(history.length>1&&(history.length>15||history.reduce((n,s)=>n+s.length,0)>16000000))history.shift()
 }
-click('undo',()=>{if(!history.length)return;pause();Object.assign(state,JSON.parse(history.pop()));segment=null;refresh()})
+click('undo',()=>{if(!history.length)return;pause();Object.assign(state,JSON.parse(history.pop()));segment=null;sync();refresh()})
 const joints={0:'코',7:'귀',11:'어깨',13:'팔꿈치',15:'손목',23:'고관절',25:'무릎',27:'발목',29:'뒤꿈치',31:'발끝',33:'바벨'}
 for(const [k,name] of Object.entries(joints)){
  for(const s of [0,1]){
@@ -199,7 +289,7 @@ for(const [k,name] of Object.entries(joints)){
 }
 $('joint').value='26'
 for(const id of ['trace','center','lines','joint'])$(id).onchange=draw
-$('side').onchange=()=>{pause();checkpoint();state.side=+$('side').value;refresh()}
+$('side').onchange=()=>{pause();checkpoint();state.side=+$('side').value;state.autoSide=false;$('autoSide').checked=false;if(generic()&&key!=='manual')recalculate();refresh()}
 function changePoint(point){
  const f=current(),k=+$('joint').value
  if(!f||Math.abs(f.t-time)>.15)return toast('분석한 구간으로 이동하세요.')
@@ -217,15 +307,15 @@ function review(i,repeat=false){
  loop=repeat;segment=[r.a,r.e];jump(r.a,true);list();play();if($('player').getBoundingClientRect().bottom<160)$('player').scrollIntoView({block:'start'})
 }
 function list(){
- const {reps,id}=state
+ const {reps,id}=state,phases=phaseNames()
  selected=clamp(selected,0,Math.max(0,reps.length-1))
  html('bands',reps.map((r,i)=>'<button aria-label="'+(i+1)+'회 구간" style="left:'+100*r.a/id.duration+'%;width:'+100*(r.e-r.a)/id.duration+'%" class="'+(i===selected?'chosen':'')+'"></button>').join(''))
  Array.from($('bands').children).forEach((b,i)=>b.onclick=()=>review(i))
- html('reps',reps.length?'<div class="rep head"><span>반복</span><span>최소각</span><span>하강</span><span>상승</span><span>합계</span></div>'+stats.map((r,i)=>'<button class="rep '+(i===selected?'chosen':'')+'">'+[i+1+'회',fmt(r.min),num(r.down),num(r.up),num(r.total)].map(x=>'<span>'+x+'</span>').join('')+'</button>').join(''):'<p>'+(rows.length?'완료한 반복이 없습니다. 구간을 확인하고 직접 추가할 수 있습니다.':'분석을 시작하면 반복별 시간과 무릎 각도가 표시됩니다.')+'</p>')
+ html('reps',reps.length?'<div class="rep head"><span>반복</span><span>'+(squat()?'최소각':high()?'사용 팔':key==='manual'?'시작':'변화 폭')+'</span><span>'+phases[1]+'</span><span>'+phases[3]+'</span><span>합계</span></div>'+stats.map((r,i)=>'<button class="rep '+(i===selected?'chosen':'')+'">'+[i+1+'회',squat()?fmt(r.min):high()?r.arm:key==='manual'?num(r.a):valueText(r.rom),num(r.down),num(r.up),num(r.total)].map(x=>'<span>'+x+'</span>').join('')+'</button>').join(''):'<p>'+(rows.length?'완료한 반복이 없습니다. 구간을 확인하고 직접 추가할 수 있습니다.':'분석 후 반복별 시간과 움직임을 확인하세요.')+'</p>')
  $('reps').querySelectorAll('button').forEach((b,i)=>b.onclick=()=>review(i))
  const r=stats[selected]
  if(!r)return html('steps','')
- html('steps','<div class="stepRow">'+phases.map((name,i)=>'<button>'+name+'<small>'+num([r.a,(r.a+r.b)/2,r.c,r.d+(r.e-r.d)*.1,r.e][i])+'</small></button>').join('')+'</div><small>'+(selected+1)+'회 · 최저점 정지 '+secs(r.hold)+' · 가동범위 '+fmt(r.rom)+'<br>골반 하강 '+px(r.dy)+' · 평균 상승 속도 '+fmt(r.velocity,0,'px/s')+'</small><div class="row"><button id="modify">경계 수정</button><button id="split">분할</button><button id="merge">다음과 병합</button><button id="remove">삭제</button></div>')
+ html('steps','<div class="stepRow">'+phases.map((name,i)=>'<button>'+name+'<small>'+num([r.a,(r.a+r.b)/2,r.c,r.d+(r.e-r.d)*.1,r.e][i])+'</small></button>').join('')+'</div><small>'+(selected+1)+'회 · '+(squat()?'최저점 정지 '+secs(r.hold)+' · 가동범위 '+fmt(r.rom)+'<br>골반 하강 '+px(r.dy)+' · 평균 상승 속도 '+fmt(r.velocity,0,'px/s'):details(r))+'</small><div class="row"><button id="modify">경계 수정</button><button id="split">분할</button><button id="merge">다음과 병합</button><button id="remove">삭제</button></div>')
  $('steps').querySelectorAll('.stepRow button').forEach((b,i)=>b.onclick=()=>{segment=[r.a,r.e];jump([r.a,(r.a+r.b)/2,r.c,r.d+(r.e-r.d)*.1,r.e][i],true);if($('player').getBoundingClientRect().bottom<160)$('player').scrollIntoView({block:'start'})})
  click('modify',()=>edit(selected))
  click('remove',()=>commit(selected,1,[]))
@@ -237,7 +327,7 @@ function list(){
  })
 }
 function span(a,e){
- const f=rows.filter(f=>f.t>a&&f.t<e&&f.knee!=null).sort((x,y)=>x.knee-y.knee)[0]
+ const f=rows.filter(f=>f.t>a&&f.t<e&&f[key]!=null).sort((x,y)=>state.direction>0?y[key]-x[key]:x[key]-y[key])[0]
  const c=f?.t??(a+e)/2
  return {a,b:c,c,d:c,e}
 }
@@ -248,8 +338,18 @@ function commit(i,n,parts){
  pause();checkpoint();state.reps=reps;selected=parts.length?reps.indexOf(parts[0]):i;segment=null;loop=false;refresh();return true
 }
 function edit(i){
+ if(key==='manual'){
+  const r=state.reps[i]||{a:Math.min(state.hi-.1,Math.max(time,state.lo)),e:state.hi}
+  open('구간 표시','<p>원하는 동작의 시작과 끝을 초 단위로 입력하세요. 두 구간을 비교할 때는 각 구간의 가운데 장면을 사용합니다.</p><div class="row"><label>시작 <input id="ra" type="number" step="any" value="'+r.a+'"></label><label>끝 <input id="re" type="number" step="any" value="'+r.e+'"></label></div><p class="fail" id="bad"></p><button class="cta wide" id="apply">적용</button>')
+  click('apply',()=>{
+   const a=$('ra').valueAsNumber,e=$('re').valueAsNumber,c=(a+e)/2
+   if(!commit(i<0?state.reps.length:i,i<0?0:1,[{a,b:c,c,d:c,e}]))return put('bad','구간이 겹치는지, 시간 순서가 맞는지 확인하세요.')
+   modal.close();jump(c)
+  })
+  return
+ }
  const r=state.reps[i]||span(clamp(time,state.lo,Math.max(state.lo,state.hi-.5)),Math.min(state.hi,Math.max(state.lo,time)+2))
- open(i<0?'반복 추가':'반복 경계 수정','<p>영상의 초 단위 시각을 입력하세요. 정지 없이 방향을 바꾸면 가운데 세 시각을 같게 맞추세요.</p><div class="form">'+keys.map((k,j)=>'<label>'+['하강 시작','정지 시작','최저점','상승 시작','기립 완료'][j]+'<input type="number" id="r'+k+'" value="'+(Math.round(r[k]*1000)/1000)+'" step=".01"></label>').join('')+'</div><p class="fail" id="bad"></p><button class="cta wide" id="apply">적용</button>')
+ open(i<0?'반복 추가':'반복 경계 수정','<p>영상의 초 단위 시각을 입력하세요. 정지 없이 방향을 바꾸면 가운데 세 시각을 같게 맞추세요.</p><div class="form">'+keys.map((k,j)=>'<label>'+(squat()?['하강 시작','정지 시작','최저점','상승 시작','기립 완료']:['시작','전환 시작','기준점','전환 끝','종료'])[j]+'<input type="number" id="r'+k+'" value="'+(Math.round(r[k]*1000)/1000)+'" step=".01"></label>').join('')+'</div><p class="fail" id="bad"></p><button class="cta wide" id="apply">적용</button>')
  click('apply',()=>{
   const item=Object.fromEntries(keys.map(k=>[k,Math.round(r[k]*1000)/1000===$('r'+k).valueAsNumber?r[k]:$('r'+k).valueAsNumber]))
   if(!commit(i<0?state.reps.length:i,i<0?0:1,[item]))return put('bad','분석 구간 안에서 겹치지 않게 시간 순서를 확인하세요.')
@@ -259,11 +359,11 @@ function edit(i){
 click('add',()=>edit(-1))
 click('recalc',()=>{
  if(!confirm('보정된 관절로 반복 경계를 새로 찾습니다. 직접 수정한 경계는 실행 취소로 복구할 수 있습니다.'))return
- pause();checkpoint();state.reps=detect(rows).reps;selected=0;segment=null;loop=false;refresh()
+ pause();checkpoint();recalculate();refresh()
 })
 const delta=(n,d,u)=>(n>0?'+':'')+fmt(n,d,u)
 function coaching(i,j){
- const a=stats[i],b=stats[j]
+ const a=stats[i],b=stats[j];if(!squat())return motionFeedback(a,b)
  if(!a&&rows.length&&rows.every(x=>x.knee==null))return '무릎 각도를 계산할 수 없습니다. 기준 방향을 바꾸거나 고관절·무릎·발목이 보이도록 촬영하세요.'
  if(!a)return '한 세트의 시작과 끝에 선 자세가 보이도록 촬영하세요.'
  if(!b||i===j)return '최저점에서 골반과 무릎 위치를 확인하세요. 두 번 이상 완료하면 변화를 비교합니다.'
@@ -272,13 +372,17 @@ function coaching(i,j){
 }
 function refresh(){
  const {frames,reps,side}=state
- rows=frames.map(f=>measure(f,side));stats=reps.map(r=>metrics(rows,r))
- const found=detect(rows);issues=found.issues
- $('side').value=side;$('tools').hidden=$('plotBox').hidden=$('compare').hidden=$('add').hidden=!rows.length
+ const found=compute();issues=found.issues
+ stats=reps.map(r=>squat()?metrics(rows,r):summarize(rows,r,key))
+ $('recalc').hidden=key==='manual'
+ $('config').hidden=!v;$('movie').hidden=!v||!frames.length
+ $('side').value=base
+ $('tools').hidden=$('plotBox').hidden=$('compare').hidden=$('add').hidden=!rows.length
  $('compare').disabled=stats.length<2;$('undo').disabled=!history.length
  const avgKey=k=>avg(stats.map(v=>v[k]).filter(Number.isFinite))
  const valid=rows.filter(f=>f.knee!=null).length
- html('summary',rows.length?'<h3>세트 요약</h3><div class="stats">'+[['완료 반복',stats.length+'회'],['평균 소요 시간',secs(avgKey('total'))],['평균 가동범위',fmt(avgKey('rom'))],['무릎 인식률',fmt(100*valid/rows.length,0,'%')]].map(([a,b])=>'<div><small>'+a+'</small><b>'+b+'</b></div>').join('')+'</div><p>'+(side?'오른쪽':'왼쪽')+' 기준 · 펴진 쪽 기준각 '+fmt(found.straight)+'<br>무릎 인식률은 유효한 표본 비율입니다.</p><small>'+(state.method==='MoveNet CPU'?'MoveNet CPU · 발목 각도 미지원':v?'MediaPipe':'모의 관절 데이터')+'</small>':'<h3>분석 준비</h3><p>곧게 선 자세에서 시작해 한 세트가 끝나는 지점까지 구간을 정하세요. 한 명만 보이면 바로 분석할 수 있습니다.</p>')
+ html('summary',!squat()?motionSummary():rows.length?'<h3>세트 요약</h3><div class="stats">'+[['완료 반복',stats.length+'회'],['평균 소요 시간',secs(avgKey('total'))],['평균 가동범위',fmt(avgKey('rom'))],['무릎 인식률',fmt(100*valid/rows.length,0,'%')]].map(([a,b])=>'<div><small>'+a+'</small><b>'+b+'</b></div>').join('')+'</div><p>'+(side?'오른쪽':'왼쪽')+' 기준 · 펴진 쪽 기준각 '+fmt(found.straight)+'<br>무릎 인식률은 유효한 표본 비율입니다.</p><small>'+(state.method==='MoveNet CPU'?'MoveNet CPU · 발목 각도 미지원':v?'MediaPipe':'모의 관절 데이터')+'</small>':'<h3>분석 준비</h3><p>곧게 선 자세에서 시작해 한 세트가 끝나는 지점까지 구간을 정하세요. 한 명만 보이면 바로 분석할 수 있습니다.</p>')
+ $('summary').querySelectorAll('[data-pair]').forEach(btn=>btn.onclick=()=>compare(...btn.dataset.pair.split(',').map(Number)))
  list()
  html('issues',rows.length&&issues.length?'<details><summary class="fail">자동 검토 후보 '+issues.length+'개</summary>'+issues.map(q=>'<button>'+secs(q.t)+' · '+q.msg+'</button>').join('')+'</details>':'')
  $('issues').querySelectorAll('button').forEach((b,i)=>b.onclick=()=>jump(issues[i].t))
@@ -287,31 +391,31 @@ function refresh(){
  if(stats.length>1)click('final',()=>review(stats.length-1,true))
  draw()
 }
-function compare(){
- if(!state||stats.length<2)return open('영상 비교','<p>한 영상에서 완료한 반복이 두 번 이상이면 두 최저점을 나란히 비교할 수 있습니다.</p><button class="cta wide" id="go">운동 분석 열기</button>'),click('go',()=>{modal.close();state?view('work'):choose()})
- open('최저점 비교',[0,1].map(n=>'<div><select aria-label="비교 반복 '+(n+1)+'" id="sel'+n+'">'+stats.map((_,i)=>'<option value="'+i+'">'+(i+1)+'회</option>').join('')+'</select><canvas id="shot'+n+'" width="400" height="340"></canvas><div id="detail'+n+'"></div><button id="see'+n+'">구간 재생</button></div>').join('')+'<p id="diff"></p>',true)
- $('sel1').value=stats.length-1
+function compare(first=0,last=stats.length-1){
+ if(!state||stats.length<2)return open('영상 비교','<p>한 영상에서 완료한 반복이 두 번 이상이면 두 기준 장면을 나란히 비교할 수 있습니다.</p><button class="cta wide" id="go">운동 분석 열기</button>'),click('go',()=>{modal.close();state?view('work'):choose()})
+ open(squat()?'최저점 비교':'기준 장면 비교',[0,1].map(n=>'<div><select aria-label="비교 반복 '+(n+1)+'" id="sel'+n+'">'+stats.map((_,i)=>'<option value="'+i+'">'+(i+1)+'회</option>').join('')+'</select><canvas id="shot'+n+'" width="400" height="340"></canvas><div id="detail'+n+'"></div><button id="see'+n+'">구간 재생</button></div>').join('')+'<p id="diff"></p>',true)
+ $('sel0').value=first;$('sel1').value=last
  function update(n){
   const i=+$('sel'+n).value,r=stats[i],f=state.frames[nearest(state.frames,r.c)],canvas=$('shot'+n)
-  const paint=src=>{if(canvas.isConnected&&i===+$('sel'+n).value)render(canvas,src,f,state.frames,{...options(),anchor:null,overlay:true,zoom:false,lines:true})}
+  const paint=src=>{if(canvas.isConnected&&i===+$('sel'+n).value)render(canvas,src,f,state.frames,{...options(),side:active(r.c).side,joint:high()?15+active(r.c).side:+$('joint').value,anchor:null,overlay:true,zoom:false,lines:true})}
   if(v){
    const video=document.createElement('video');video.muted=true;video.playsInline=true
    video.onloadeddata=async()=>{video.onloadeddata=null;try{await seekVideo(video,r.c);paint(video)}catch{put('diff','장면을 열지 못했습니다. 구간 재생으로 확인하세요.')}}
    video.src=url;video.load()
   }else paint(null)
-  html('detail'+n,'<b>최소 내각 '+fmt(r.min)+'</b><p>하강량 '+px(r.dy)+'<br>상승 '+secs(r.up)+'<br>전체 '+secs(r.total)+'</p>')
+  html('detail'+n,!squat()?details(r):'<b>최소 내각 '+fmt(r.min)+'</b><p>하강량 '+px(r.dy)+'<br>상승 '+secs(r.up)+'<br>전체 '+secs(r.total)+'</p>')
   click('see'+n,()=>{modal.close();view('work');review(i,true)})
   put('diff',coaching(+$('sel0').value,+$('sel1').value))
  }
  for(const n of [0,1]){$('sel'+n).onchange=()=>update(n);update(n)}
 }
-click('compare',compare);click('compareNav',compare)
+click('compare',()=>compare());click('compareNav',()=>compare())
 function record(){
  open('운동 기록','<p>분석 좌표와 반복 경계를 JSON으로 저장합니다. 원본 영상은 포함되지 않습니다. 복원하려면 같은 영상을 먼저 여세요.</p><div class="row"><button id="export" class="cta">기록 내보내기</button><button id="restore">기록 복원</button></div><button id="choose">영상 선택</button><p id="error" class="fail"></p>')
  $('export').disabled=!state?.frames.length;$('restore').disabled=!state
  click('choose',choose);click('restore',()=>$('json').click())
  click('export',()=>{
-  const data={version:'form-lab/0.4',exercise:'squat',view:'side',...state,stats,note,coaching:coaching(0,stats.length-1),saved:new Date().toISOString()}
+  const data={version:'form-lab/0.6',view:squat()?'side':'unspecified',...state,stats,note,coaching:coaching(0,stats.length-1),saved:new Date().toISOString()}
   const blob=new Blob([JSON.stringify(data)],{type:'application/json'})
   const a=document.createElement('a');a.download='form-lab-'+Date.now()+'.json';a.href=URL.createObjectURL(blob);a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
  })
@@ -325,7 +429,24 @@ $('json').onchange=async e=>{
   if(!replaceOK())return
   Object.assign(state,data);history=[];segment=anchor=null;selected=0;loop=false
   $('lo').value=state.lo;$('hi').value=state.hi
-  modal.close();view('work');jump(state.reps[0]?.c??state.lo);toast('분석 기록을 복원했습니다.')
+  sync();compute();$('joint').value=String(defaultJoint());$('metric').value=key==='manual'?'trunk':key;modal.close();view('work');jump(state.reps[0]?.c??state.lo);toast('분석 기록을 복원했습니다.')
  }catch(err){put('error',err instanceof SyntaxError?'JSON 형식이 잘못되었습니다.':err.message)}
 }
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('./sw.js',{scope:'./'}).catch(()=>{})
+click('movie',async()=>{
+ if(!v||busy||!state.frames.length)return
+ pause()
+ const prev=time,dialog=$('progress'),ctl=new AbortController()
+ busy=true;dialog.showModal();$('bar').value=0
+ const report=x=>{put('status','무음 분석 영상 저장 중 · '+Math.round(100*x)+'% · 화면을 열어 두세요.');$('bar').value=x}
+ report(0);click('cancel',()=>ctl.abort());dialog.oncancel=e=>{e.preventDefault();ctl.abort()}
+ try{
+  const {blob,ext}=await recordVideo(v,state,options(),active,ctl.signal,report)
+  const link=URL.createObjectURL(blob)
+  dialog.close()
+  open('분석 영상 준비 완료','<p>관절과 단계가 표시된 무음 '+ext.toUpperCase()+' 영상입니다. '+note+'</p><a class="green" id="downloadMovie">영상 내려받기</a>')
+  $('downloadMovie').href=link;$('downloadMovie').download='FORM-LAB-'+state.exercise+'.'+ext
+  modal.addEventListener('close',()=>URL.revokeObjectURL(link),{once:true})
+ }catch(e){toast(ctl.signal.aborted?'영상 저장을 취소했습니다.':e.message)}
+ finally{dialog.close();busy=false;jump(prev)}
+})

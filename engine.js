@@ -46,7 +46,7 @@ export function validRep(r,lo,hi){
 }
 export function restore(r,id){
  const bad=()=>{throw Error('기록 형식이나 좌표, 시간 순서를 확인하세요.')}
- if(!r||r.version!=='form-lab/0.4'||!r.id||!['width','height','size','digest','duration'].every(k=>r.id[k]===id[k]))throw Error('같은 원본 영상의 FORM LAB 기록을 선택하세요.')
+ if(!r||!['form-lab/0.4','form-lab/0.6'].includes(r.version)||!r.id||!['width','height','size','digest','duration'].every(k=>r.id[k]===id[k]))throw Error('같은 원본 영상의 FORM LAB 기록을 선택하세요.')
  const {frames,reps,lo,hi,side}=r
  if(!Array.isArray(frames)||!frames.length||frames.length>3000||!Array.isArray(reps)||reps.length>400||![0,1].includes(side)||!Number.isFinite(lo)||!Number.isFinite(hi)||lo<0||lo>=hi||hi>id.duration||hi-lo>180.001)bad()
  let prev=-1
@@ -59,5 +59,10 @@ export function restore(r,id){
  }
  prev=lo
  for(const rep of reps){if(!validRep(rep,prev,hi))bad();prev=rep.e}
- return {frames,reps,lo,hi,side,method:r.method==='MoveNet CPU'?'MoveNet CPU':'MediaPipe'}
+ const config=r.version==='form-lab/0.4'?{exercise:'squat',signal:'knee',direction:-1,autoSide:false,customName:''}:r
+ const {exercise,signal,direction,autoSide,customName}=config
+ if(typeof exercise!=='string'||!Object.hasOwn(profiles,exercise)||typeof signal!=='string'||!(exercise==='highrow'?signal==='pull':Object.hasOwn(signals,signal))||![-1,0,1].includes(direction)||typeof autoSide!=='boolean'||typeof customName!=='string'||customName.length>40)bad()
+ return {exercise,signal,direction,autoSide,customName,frames,reps,lo,hi,side,method:r.method==='MoveNet CPU'?'MoveNet CPU':'MediaPipe'}
 }
+
+import {profiles,signals} from './profiles.js'

@@ -1,5 +1,5 @@
-const prefix='form-lab-shell-',cacheName=prefix+'004a'
-const shell=['','index.html','style.css','squat.webp','mark.svg','manifest.webmanifest','icon192.png','icon512.png','app.js','media.js','draw.js','engine.js','squat.js'].map(x=>new URL(x,self.registration.scope).href)
+const prefix='form-lab-shell-',cacheName=prefix+'060b'
+const shell=['','index.html','style.css','squat.webp','mark.svg','manifest.webmanifest','icon192.png','icon512.png','app.js','media.js','draw.js','engine.js','squat.js','profiles.js','motion.js','movie.js'].map(x=>new URL(x,self.registration.scope).href)
 self.addEventListener('install',e=>e.waitUntil(caches.open(cacheName).then(c=>c.addAll(shell)).then(()=>self.skipWaiting())))
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith(prefix)&&k!==cacheName).map(k=>caches.delete(k)))).then(()=>self.clients.claim())))
 self.addEventListener('fetch',e=>{

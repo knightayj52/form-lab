@@ -63,3 +63,47 @@ test('prefer complete knee measurements even if the other shoulder has higher co
 test('MoveNet and MediaPipe use distinct confidence limits',()=>{
  assert.equal(good({v:.5,cpu:true}),true);assert.equal(good({v:.5}),false)
 })
+import {describe,cycles,summarize,motionRow} from '../motion.js'
+import {profiles} from '../profiles.js'
+function machine(arms){
+ return Array.from({length:arms.length*30+1},(_,i)=>{
+  const arm=arms[Math.floor(i/30)],d=135*(1-Math.cos(i*Math.PI/15))
+  return {t:i/10,p:{15:point(180,arm===0||arm===2?100+d:370),16:point(310,arm===1||arm===2?100+d:370)}}
+ })
+}
+test('alternating and bilateral high rows with idle hand',()=>{
+ const {rows,key}=describe({frames:machine([0,0,1,1,2]),exercise:'highrow',side:0,id})
+ const {reps}=cycles(rows,key,1,720)
+ assert.deepEqual(reps.map(r=>summarize(rows,r,key).arm),['왼팔','왼팔','오른팔','오른팔','양팔'])
+ assert.ok(reps.every((r,i)=>validRep(r,reps[i-1]?.e||0,15)))
+})
+test('wrist overlap and severely foreshortened arm suppress elbow estimates',()=>{
+ const p={11:point(100,110),13:point(110,165),15:point(160,170),16:point(160,169),23:point(100,230)}
+ assert.equal(motionRow({p,t:0},0).elbow,null)
+ p[16]=point(250,169);assert.ok(motionRow({p,t:0},0).elbow)
+ p[15]=point(115,165);assert.equal(motionRow({p,t:0},0).elbow,null)
+})
+test('hold mode, jitter, missing return and long occlusion',()=>{
+ const {rows}=describe({frames:machine([1,1]),exercise:'highrow',side:1,id})
+ assert.equal(cycles(rows,'manual',0,720).reps.length,0)
+ assert.equal(cycles(rows.slice(0,18),'pull',1,720).reps.length,0)
+ assert.equal(cycles(rows.filter(r=>r.t<1||r.t>2),'pull',1,720).reps.length,1)
+ assert.equal(cycles(rows.map(r=>({...r,pull:300+Math.sin(r.t)})),'pull',1,720).reps.length,0)
+})
+test('all shared presets accept frames and custom signals count both directions',()=>{
+ for(const [exercise,[,signal,direction]] of Object.entries(profiles)){
+  const {rows,key}=describe({frames,exercise,signal,autoSide:true,side:0,id})
+  assert.ok(cycles(rows,key,direction,id.height).reps.every((r,i,arr)=>validRep(r,arr[i-1]?.e||0,id.duration)))
+ }
+ for(const d of [-1,1]){
+  const {rows}=describe({frames:machine([0,0,0]),exercise:'custom',side:0,signal:'wristY',id})
+  assert.equal(cycles(rows.map(r=>({...r,wristY:d*r.wristY})),'wristY',d,540).reps.length,3)
+ }
+})
+test('custom records retain settings, reject unknown modes, recover v0.4',()=>{
+ const custom={...record,version:'form-lab/0.6',exercise:'custom',signal:'elbow',direction:-1,autoSide:true,customName:'케이블 컬'}
+ assert.equal(restore(custom,id).customName,'케이블 컬')
+ assert.throws(()=>restore({...custom,exercise:'constructor'},id))
+ assert.throws(()=>restore({...custom,signal:'invalid'},id))
+ assert.equal(restore(record,id).exercise,'squat')
+})
