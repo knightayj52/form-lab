@@ -2,7 +2,8 @@
 // 운동별 "올바른 자세" 안내와, 관절 좌표에서 계산하는 규칙 기반 자세 피드백.
 // 모든 판정은 한 대의 카메라로 본 2D 추정이므로 진단이 아니라 연습용 참고 자료다.
 import { good, distance, clamp, avg } from './engine.js'
-import { motionRow, kneeSpacing } from './motion.js'
+import { patternFeedback } from './patternCoach.js'
+import { motionRow, kneeSpacing, torsoScale } from './motion.js'
 import { profiles } from './profiles.js'
 
 // ───────────────────────── 운동별 올바른 자세 안내 ─────────────────────────
@@ -887,10 +888,14 @@ const order = { warn: 0, info: 1, good: 2 }
  * 분석 결과에서 자세 피드백을 만든다.
  * @returns {{findings:Array<{level:'good'|'warn'|'info',title:string,text:string,reps:number[],target?:number,t?:number}>,counts:{good:number,warn:number,info:number},note:string}}
  */
-export function coach({ exercise, signal, direction, frames, reps, stats, base }) {
+export function coach(input) {
+  const { exercise, signal, direction, frames, reps, stats, base } = input
   const plan = plans[exercise] || plans.custom
   const counts = { good: 0, warn: 0, info: 0 }
-  const note = guides[exercise]?.note || ''
+  const note =
+    exercise === 'custom'
+      ? '같은 세트 안의 2D 변화입니다. 의도한 부분 반복이나 속도 변화는 목표에 맞게 해석하세요.'
+      : guides[exercise]?.note || ''
   if (!frames?.length || !reps?.length) return { findings: [], counts, note }
   const side = i =>
     exercise !== 'highrow' ? base : stats[i]?.arm === '오른팔' ? 1 : stats[i]?.arm === '왼팔' ? 0 : base
@@ -918,7 +923,10 @@ export function coach({ exercise, signal, direction, frames, reps, stats, base }
     }
   }
   const findings = plan.rules.map(rule => rule(ctx)).filter(Boolean)
-  if (!plan.steady) {
+  if (exercise === 'custom' && signal !== 'manual') {
+    ctx.torso = torsoScale(frames)
+    findings.push(...patternFeedback(ctx, input))
+  } else if (!plan.steady) {
     if (exercise === 'highrow') findings.push(...highRowAngles(ctx), ...armConsistency(ctx))
     else findings.push(romConsistency(ctx))
     // 버티는 구간은 기본 설정(기준 관절·방향)을 그대로 쓸 때만 앞뒤를 알 수 있다.

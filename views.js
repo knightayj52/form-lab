@@ -1,5 +1,6 @@
 // © 2026 영쌤클래스 · 교육용으로 제작 · 무단 복제·재배포 금지
 // 자세 안내·피드백·누적 기록 화면의 HTML을 만든다. 데이터만 받아 문자열을 돌려주고 상태는 갖지 않는다.
+import { patternGuide, patternOf, checks, focusOf } from './patterns.js'
 import { guides, headline } from './coach.js'
 import { profiles, signals, cameraOf, views } from './profiles.js'
 
@@ -16,8 +17,8 @@ const day = when =>
   new Date(when).toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'short' })
 
 /** 운동별 올바른 자세 안내. */
-export function guideHtml(exercise) {
-  const guide = guides[exercise] || guides.custom
+export function guideHtml(exercise, pattern = 'auto') {
+  const guide = patternOf({ exercise, pattern }) ? patternGuide(pattern) : guides[exercise] || guides.custom
   return (
     '<p class="shoot">촬영 방향 · <b>' +
     guide.view +
@@ -46,11 +47,11 @@ export function findingsHtml(report) {
           '"><i aria-hidden="true">' +
           marks[f.level] +
           '</i><span><b>' +
-          f.title +
+          esc(f.title) +
           '<em>' +
           levelNames[f.level] +
           '</em></b>' +
-          f.text +
+          esc(f.text) +
           '</span></button>'
       )
       .join('') +
@@ -69,7 +70,8 @@ export const groupKey = s =>
     s.exercise,
     ['custom', 'hold'].includes(s.exercise) ? sessionTitle(s).trim() : '',
     s.signal,
-    cameraOf(s)
+    cameraOf(s),
+    ...(s.exercise === 'custom' ? [s.pattern || 'auto', focusOf(s)] : [])
   ])
 export function trendText(previous, current) {
   if (!previous || groupKey(previous) !== groupKey(current) || !previous.reps || !current.reps) return ''
@@ -153,6 +155,15 @@ export function trendHtml(sessions, selected) {
 }
 
 function viewLabel(s) {
+  if (s.exercise === 'custom')
+    return (
+      ' · ' +
+      esc(patternOf(s)?.label || '자유 분석') +
+      ' · ' +
+      esc(checks[focusOf(s)]) +
+      ' · ' +
+      views[cameraOf(s)]
+    )
   return ['squat', 'frontSquat'].includes(s.exercise)
     ? ''
     : ' · ' + (cameraOf(s) === 'unknown' ? '방향 미지정' : views[cameraOf(s)])

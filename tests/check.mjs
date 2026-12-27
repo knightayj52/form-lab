@@ -825,7 +825,7 @@ test('service worker precaches every module, expires only previous app caches an
   }
   const caches = {
     open: async () => cache,
-    keys: async () => ['form-lab-shell-071a', 'form-lab-shell-072a', 'other-app'],
+    keys: async () => ['form-lab-shell-071a', 'form-lab-shell-072a', 'form-lab-shell-080a', 'other-app'],
     delete: k => deleted.push(k)
   }
   const self = {
@@ -844,7 +844,7 @@ test('service worker precaches every module, expires only previous app caches an
     sources.filter(x => !urls.includes(scope + x)),
     []
   )
-  assert.deepEqual(deleted, ['form-lab-shell-071a'])
+  assert.deepEqual(deleted, ['form-lab-shell-071a', 'form-lab-shell-072a'])
   assert.ok(!urls.some(x => /\.mp4|\.json/.test(x)))
   for (const request of [
     new Request(scope + 'private.mp4'),
@@ -861,4 +861,152 @@ test('history offers per-record backup and escapes the key on both actions', () 
   assert.match(markup, /data-backup="a&quot; onclick=&quot;bad"/)
   assert.match(markup, /data-del="a&quot; onclick=&quot;bad"/)
   assert.ok(!markup.includes(' onclick="bad'))
+})
+
+import { patterns, patternConfig, checks, focusOf, allowedFocus, choicesFor } from '../patterns.js'
+import { exampleFrame } from '../examples.js'
+import { guideHtml, findingsHtml } from '../views.js'
+function movement(pattern) {
+  const input = {
+    ...patternConfig(pattern),
+    version: 'form-lab/0.8',
+    id,
+    lo: 0,
+    hi: 14.5,
+    exercise: 'custom',
+    camera: 'unknown',
+    side: 1,
+    customName: '새 운동',
+    frames: Array.from({ length: 175 }, (_, i) => exampleFrame(i / 12, pattern))
+  }
+  const { rows, key } = describe(input)
+  return { ...input, reps: cycles(rows, key, 0, 540, pattern).reps }
+}
+function inspectMotion(input) {
+  const { rows, key, base } = describe(input)
+  return coach({ ...input, resolved: key, base, stats: input.reps.map(r => summarize(rows, r, key)) })
+    .findings
+}
+const rangeOf = list => list.find(x => x.title.includes('움직임 범위'))
+for (const [pattern, p] of Object.entries(patterns)) {
+  test(
+    'movement ' + pattern + ' detects four cycles and the reduced final range, including after restore',
+    () => {
+      const input = movement(pattern),
+        result = inspectMotion({ ...restore(input, id), id })
+      assert.equal(input.reps.length, 4)
+      const range = rangeOf(result)
+      assert.deepEqual(range.reps, [3])
+      assert.equal(range.target, 3)
+      assert.equal(range.t, input.reps[3].c)
+      assert.ok(range.text.includes(p.fix))
+      assert.ok(guideHtml('custom', pattern).includes(p.cue))
+      assert.ok(result.some(x => x.title === checks[focusOf(input)]))
+      assert.ok(result.every(x => !x.title.includes('보류') && !/NaN|undefined|Infinity/.test(x.text)))
+    }
+  )
+}
+test('coaching follows movement intent and optional check, independently of exercise name', () => {
+  const input = movement('row')
+  const a = inspectMotion(input),
+    b = inspectMotion({ ...input, pattern: 'curl' })
+  assert.deepEqual(inspectMotion({ ...input, customName: '다른 이름' }), a)
+  assert.deepEqual(a.find(x => x.title === checks.torso).reps, [2])
+  assert.ok(rangeOf(b).text.includes(patterns.curl.fix))
+  assert.ok(!b.some(x => x.title === checks.torso))
+  assert.equal(inspectMotion({ ...input, focus: 'none' }).length, a.length - 1)
+  assert.ok(inspectMotion({ ...input, focus: 'hip' }).some(x => x.title === checks.hip))
+  assert.ok(choicesFor('elbow').includes('row') && choicesFor('elbow').includes('press'))
+  assert.ok(rangeOf(inspectMotion({ ...input, pattern: 'auto', signal: 'elbow' })).title.includes('팔꿈치'))
+})
+test('movement holds evaluation for hidden endpoint, unsuitable view or missing secondary signal', () => {
+  const input = movement('press')
+  assert.equal(inspectMotion({ ...input, camera: 'front' })[0].title, '촬영 방향 확인')
+  for (const { t, p } of input.frames) if (Math.abs(t - input.reps[3].c) < 0.4) p[15].v = p[16].v = 0.1
+  const result = inspectMotion(input)
+  assert.deepEqual(result.find(x => x.title === '동작 측정 보류').reps, [3])
+  assert.deepEqual(rangeOf(result).reps, [])
+  const extra = movement('curl')
+  for (const { p } of extra.frames) p[23].v = p[24].v = 0.15
+  assert.equal(inspectMotion(extra).find(x => x.title === '보조 측정 보류').reps.length, 4)
+  assert.deepEqual(rangeOf(inspectMotion(extra)).reps, [3])
+  assert.equal(inspectMotion({ ...extra, reps: [] }).length, 0)
+})
+test('reference needs three valid repetitions and return error targets the end', () => {
+  const input = movement('press')
+  input.reps = input.reps.slice(0, 1)
+  assert.equal(rangeOf(inspectMotion(input)).level, 'info')
+  input.reps[0].e = input.reps[0].c + 0.4
+  const ret = inspectMotion(input).find(x => x.title === '시작 위치로 복귀')
+  assert.equal(ret.level, 'warn')
+  assert.equal(ret.t, input.reps[0].e)
+})
+test('speed compares valid timestamps to the first two repetitions', () => {
+  const input = movement('row')
+  const warp = t => (t <= 6.5 ? t : 6.5 + (t - 6.5) * 0.55)
+  for (const r of input.reps) for (const k of Object.keys(r)) r[k] = warp(r[k])
+  for (const f of input.frames) f.t = warp(f.t)
+  assert.deepEqual(inspectMotion(input).find(x => x.title === '반복 속도').reps, [2, 3])
+})
+test('movement restore rejects unknown patterns, incompatible measurements, and contradictory checks', () => {
+  const input = movement('row')
+  for (const change of [
+    { pattern: '__proto__' },
+    { pattern: 'hinge' },
+    { exercise: 'row' },
+    { focus: 'constructor' },
+    { focus: 'bend' }
+  ])
+    assert.throws(() => restore({ ...input, ...change }, id))
+  assert.equal(allowedFocus('hip', 'hip'), false)
+  assert.equal(focusOf({ ...input, focus: 'bend' }), 'none')
+  assert.equal(restore({ ...input, version: 'form-lab/0.7' }, id).pattern, 'auto')
+  assert.equal(restore(record, id).focus, 'auto')
+  const history = []
+  checkpointOf(history, { ...input, focus: 'knee' }, 1)
+  assert.equal(JSON.parse(history[0]).focus, 'knee')
+  assert.equal(JSON.parse(history[0]).pattern, 'row')
+  assert.notEqual(groupKey(input), groupKey({ ...input, pattern: 'press' }))
+  assert.notEqual(groupKey(input), groupKey({ ...input, focus: 'none' }))
+  assert.equal(groupKey(input), groupKey({ ...input, focus: 'torso' }))
+  assert.ok(
+    !findingsHtml({ counts: {}, findings: [{ title: '<img>', text: '<script>', level: 'info' }] }).includes(
+      '<img>'
+    )
+  )
+})
+test('paired signals handle mirroring and relative turn path cancels lateral camera translation', () => {
+  for (const pattern of ['turn', 'fly', 'outward']) {
+    const input = movement(pattern),
+      original = rangeOf(inspectMotion(input))
+    for (const f of input.frames) for (const point of Object.values(f.p)) point.x = 960 - point.x + f.t * 2
+    assert.deepEqual(rangeOf(inspectMotion(input)), original)
+    const frame = input.frames[0]
+    frame.p[pattern === 'outward' ? 25 : 15].v = 0.1
+    assert.equal(motionRow(frame, 0)[input.signal], null)
+  }
+})
+test('multi-joint suggestions include the matching movement for all example sets without reading their name', () => {
+  for (const pattern of Object.keys(patterns)) {
+    const input = movement(pattern)
+    const { key, rows } = describe({ ...input, ...patternConfig('auto'), customName: '' })
+    const result = choicesFor(key, rows, torsoScale(input.frames))
+    assert.ok(result.includes(pattern), pattern)
+    assert.ok(result.length <= 4)
+  }
+  assert.deepEqual(choicesFor('elbow', Array(20).fill({ elbow: null })), [])
+})
+test('hidden start takes the reviewer to the start and never infers the missing angle', () => {
+  const input = movement('press')
+  for (const { t, p } of input.frames) if (t < input.reps[0].a + 0.4) p[15].v = p[16].v = 0.1
+  assert.equal(inspectMotion(input).find(x => x.title === '동작 측정 보류').t, input.reps[0].a)
+})
+test('different directions on identical joints retain boundaries and start orientation', () => {
+  const input = movement('press')
+  const { rows, key } = describe(input)
+  const result = cycles(rows, key, 0, 540, 'row')
+  assert.equal(result.sign, 1)
+  assert.deepEqual(result.reps, input.reps)
+  const alt = movement('row')
+  assert.equal(cycles(describe(alt).rows, key, 0, 540, 'press').sign, -1)
 })

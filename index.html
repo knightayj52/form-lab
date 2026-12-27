@@ -17,8 +17,13 @@
 <path d="M836 594L951 531H1000" stroke="#c3ff3c" stroke-width="2.5"/><rect x="1000" y="492" width="196" height="79" rx="13" fill="#10130e" stroke="#baff32" stroke-width="2"/><text x="1024" y="544" fill="#c4ff42" font-size="38" font-weight="700">무릎 40°</text>
 </svg></div>
 <div class="intro"><div class="eyebrow"><i data-i="bar"></i> MOTION <b>/</b> ANALYSIS</div>
-<h1>운동 자세 분석</h1><p>운동 영상에서 반복 동작을 나누고<br>운동에 맞는 자세 피드백을 받아 보세요.</p><label class="sport">운동 선택<select id="sport" aria-label="운동 선택"></select></label><small id="hint"></small>
-<div class="row"><button class="cta" id="upload" data-i="upload">영상 선택</button><button id="demo" data-i="demo"><span id="demoText">스쿼트 예시</span></button></div>
+<h1>운동 자세 분석</h1><p>영상을 넣으면 반복마다 움직임을 비교하고<br>다시 볼 장면과 연습 방법을 알려 드려요.</p>
+<div class="switcher" aria-label="분석 방식"><button id="byPattern" aria-pressed="true">움직임 유형</button><button id="bySport" aria-pressed="false">종목 선택</button></div>
+<label class="sport" id="presetBox" hidden>운동 선택<select id="sport" aria-label="운동 선택"></select></label>
+<div id="customSetup"><label class="sport">움직임 <select id="homePattern" aria-label="움직임 유형 선택"></select></label>
+<input type="text" id="homeName" aria-label="운동 이름" placeholder="운동 이름 입력 (선택)" maxlength="40"></div>
+<small id="hint"></small>
+<div class="row"><button class="cta" id="upload" disabled data-i="upload">영상 선택</button><button id="demo" disabled data-i="demo"><span id="demoText">스쿼트 예시</span></button></div>
 <small class="privacy" data-i="lock">영상은 이 기기에서만 분석됩니다.</small></div>
 <small class="caption">자세 표시 예시</small></section>
 <section class="box" id="formGuide"><h3 id="guideTitle"></h3><div id="guideBody"></div></section>
@@ -35,11 +40,13 @@
 <section class="box" id="config">
 <div class="row"><select id="exercise" aria-label="운동 변경"></select>
 <input type="text" id="customName" aria-label="운동 이름" placeholder="운동 이름 입력" maxlength="40" hidden>
+<label id="patternBox">움직임 <select id="pattern" aria-label="움직임 유형"></select></label>
+<label id="focusBox">함께 확인 <select id="focus" aria-label="함께 확인할 자세"></select></label>
 <label id="cameraBox">촬영 방향 <select id="camera"></select></label>
 <label id="signalBox">반복 기준 <select id="signal"></select></label>
 <label id="dirBox">시작 후 <select id="direction"><option value="0">자동</option><option value="1">증가 ↓</option><option value="-1">감소 ↑</option></select></label>
 <label id="autoBox"><input id="autoSide" type="checkbox" checked>좌우 자동 선택</label></div>
-<small id="configHelp"></small></section>
+<small id="configHelp"></small><div id="suggestions" hidden></div></section>
 <div class="layout">
 <div class="left">
 <section class="player" id="player"><div id="stage">

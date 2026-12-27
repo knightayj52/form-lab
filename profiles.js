@@ -31,6 +31,9 @@ export const signals = {
   footY: '발목 세로',
   footX: '발목 가로',
   chest: '어깨 세로',
+  handGap: '양손 가로 간격',
+  legGap: '무릎 가로 간격',
+  cross: '골반 대비 손 위치',
   manual: '구간 직접 표시'
 }
 

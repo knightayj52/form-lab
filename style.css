@@ -1209,3 +1209,114 @@ footer {
   margin: 0 0 8px;
   color: #ffe3ab;
 }
+
+/* 움직임 분석 */
+.intro .switcher {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  max-width: 450px;
+  gap: 4px;
+  padding: 4px;
+  margin: 20px 0 14px;
+  border: 1px solid #363c40;
+  border-radius: 13px;
+  background: #0a0c0ed9;
+}
+.intro .switcher button {
+  padding: 8px;
+  min-width: 0;
+  font-size: 15px;
+  border: 0;
+  color: #afb7bf;
+  background: transparent;
+}
+.intro .switcher button[aria-pressed='true'] {
+  background: #303837;
+  color: var(--lime);
+}
+.intro .sport {
+  margin-top: 0;
+  max-width: 450px;
+  justify-content: space-between;
+}
+.intro .sport select {
+  flex: 1;
+  min-width: 0;
+  max-width: none;
+}
+#homeName {
+  width: 100%;
+  max-width: 450px;
+  display: block;
+  border-radius: 9px;
+  border: 1px solid #3a4146;
+  background: #111416e8;
+  padding: 10px 13px;
+  margin: 9px 0;
+  color: white;
+}
+#hint {
+  display: block;
+  margin-top: 8px;
+  max-width: 450px;
+  line-height: 1.5;
+}
+#configHelp {
+  display: block;
+  margin-top: 10px;
+  line-height: 1.6;
+}
+#config label {
+  min-width: 0;
+  max-width: 100%;
+}
+#config label select {
+  flex: 1;
+}
+#suggestions {
+  margin-top: 12px;
+  border-top: 1px solid #363c40;
+  padding-top: 12px;
+}
+#suggestions .row {
+  margin-top: 8px;
+}
+#suggestions button {
+  color: var(--lime);
+  font-size: 13px;
+}
+#summary .patternName {
+  display: inline-block;
+  color: var(--lime);
+  font-size: 14px;
+  margin-bottom: 10px;
+}
+@media (max-width: 670px) {
+  .intro .switcher {
+    margin: 14px 0 10px;
+  }
+  #patternBox,
+  #focusBox,
+  #customName {
+    width: 100%;
+  }
+  #config #patternBox select,
+  #config #focusBox select {
+    max-width: 74%;
+    margin-left: auto;
+  }
+  #config select,
+  #config input[type='text'] {
+    font-size: 16px;
+  }
+}
+
+.feedbackJump {
+  margin-top: 12px;
+  color: var(--lime);
+  white-space: normal;
+  line-height: 1.5;
+}
+#feedback {
+  scroll-margin-top: 75px;
+}

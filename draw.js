@@ -1,4 +1,5 @@
 // © 2026 영쌤클래스 · 교육용으로 제작 · 무단 복제·재배포 금지
+import { frontFacing, exampleFrame } from './examples.js'
 import { motionRow } from './motion.js'
 import { clamp, good, nearest, measure } from './engine.js'
 export const icons = {
@@ -152,7 +153,7 @@ function mannequin(g, p, exercise) {
   for (let x = 0; x < 960; x += 48) line(g, { x, y: 0 }, { x, y: 540 }, '#242b30', 1)
   for (let y = 0; y < 540; y += 48) line(g, { x: 0, y }, { x: 960, y }, '#242b30', 1)
   line(g, { x: 0, y: 489 }, { x: 960, y: 489 }, '#65717c', 2)
-  const front = exercise === 'frontSquat' || exercise === 'highrow'
+  const front = exercise === 'frontSquat' || exercise === 'highrow' || frontFacing(exercise)
   if (front) {
     if (exercise === 'highrow') {
       line(g, { x: 480, y: 375 }, { x: 480, y: 480 }, '#465359', 25)
@@ -163,9 +164,10 @@ function mannequin(g, p, exercise) {
         line(g, { x: p[i].x - 15, y: p[i].y }, { x: p[i].x + 15, y: p[i].y }, '#8f9ea6', 12)
       }
     }
-    line(g, p[0], { x: 480, y: p[11].y }, '#94a2ac', 26)
+    const mid = (p[11].x + p[12].x) / 2
+    line(g, p[0], { x: mid, y: p[11].y }, '#94a2ac', 26)
     circle(g, p[0], 33, '#b3bcc4')
-    line(g, { x: 480, y: p[11].y + 24 }, { x: 480, y: p[23].y - 10 }, '#435363', 102)
+    line(g, { x: mid, y: p[11].y + 24 }, { x: 480, y: p[23].y - 10 }, '#435363', 102)
     line(g, p[11], p[12], '#435363', 47)
     line(g, p[23], p[24], '#344553', 52)
   }
@@ -217,14 +219,22 @@ export function render(canvas, source, frame, frames, opt) {
   g.clip()
   if (source) {
     if (source.readyState >= 2) g.drawImage(source, 0, 0, w, h)
-  } else mannequin(g, demoFrame(frame?.t || 0, opt.exercise).p, opt.exercise)
+  } else if (opt.example) mannequin(g, exampleFrame(frame?.t || 0, opt.example).p, opt.example)
+  else mannequin(g, demoFrame(frame?.t || 0, opt.exercise).p, opt.exercise)
   const u = (opt.scale || 2) / z,
     front = opt.exercise === 'frontSquat',
     upper =
       opt.exercise === 'highrow' ||
-      ['elbow', 'shoulder', 'wristX', 'wristY', 'chest', 'manual'].includes(opt.key)
+      ['elbow', 'shoulder', 'wristX', 'wristY', 'chest', 'handGap', 'cross', 'manual'].includes(opt.key)
   if (opt.overlay && frame) {
-    if (opt.lines && front) {
+    if (opt.lines && ['handGap', 'legGap', 'cross'].includes(opt.key)) {
+      const j = opt.key === 'legGap' ? 25 : 15
+      if (good(p[j]) && good(p[j + 1])) line(g, p[j], p[j + 1], blue, 3 * u)
+      if (opt.key === 'cross' && good(p[23]) && good(p[24])) {
+        const x = (p[23].x + p[24].x) / 2
+        line(g, { x, y: 0 }, { x, y: h }, blue, u, true)
+      }
+    } else if (opt.lines && front) {
       if (good(p[25]) && good(p[26])) line(g, p[25], p[26], lime, 2 * u)
       if (good(p[27]) && good(p[28])) line(g, p[27], p[28], blue, 2 * u)
     } else if (opt.lines) {

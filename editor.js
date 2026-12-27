@@ -10,6 +10,8 @@ export function checkpointOf(history, state, selected) {
       side: state.side,
       exercise: state.exercise,
       camera: state.camera,
+      pattern: state.pattern,
+      focus: state.focus,
       signal: state.signal,
       direction: state.direction,
       autoSide: state.autoSide,

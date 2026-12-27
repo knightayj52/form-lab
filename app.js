@@ -1,5 +1,7 @@
 // © 2026 영쌤클래스 · 교육용으로 제작 · 무단 복제·재배포 금지
 import { avg, clamp, nearest, sideOf, measure, restore, note } from './engine.js'
+import { patterns, checks, allowedFocus, focusOf, patternConfig, patternOf, choicesFor } from './patterns.js'
+import { exampleFrame } from './examples.js'
 import { detect, metrics } from './squat.js'
 import { openComparison } from './compare.js'
 import { timings, analyze, identity } from './media.js'
@@ -46,9 +48,9 @@ function help() {
     '<h3>' +
       profiles[$('sport').value][0] +
       '</h3><p>' +
-      hint($('sport').value) +
+      homeHint() +
       '</p><h3>올바른 자세</h3>' +
-      guideHtml($('sport').value) +
+      guideHtml($('sport').value, $('homePattern').value) +
       '<p>카메라를 고정하고 준비와 복귀를 포함하세요. 한 명의 전신이 잘 보이는 H.264 MP4를 권장합니다. 최대 180초 구간을 초당 약 8~12회 분석합니다.</p><button class="cta wide" id="choose">영상 선택</button>'
   )
   click('choose', choose)
@@ -63,7 +65,7 @@ click('settings', () => {
       $('explain').textContent +
       '</p><p>' +
       note +
-      '</p><small>FORM LAB v0.7.2 · 로그인 없이 기기에서 처리됩니다. 분석 결과는 이 기기에만 저장됩니다.<br>© 2026 영쌤클래스 · 교육용으로 제작 · 무단 복제·재배포 금지</small>'
+      '</p><small>FORM LAB v0.8.0 · 로그인 없이 기기에서 처리됩니다. 분석 결과는 이 기기에만 저장됩니다.<br>© 2026 영쌤클래스 · 교육용으로 제작 · 무단 복제·재배포 금지</small>'
   )
   $('fps').onchange = e => {
     fps = clamp(+e.target.value || 25, 1, 240)
@@ -116,12 +118,21 @@ let scale = null,
 const front = () => state?.exercise === 'frontSquat'
 const squat = () => state?.exercise === 'squat',
   high = () => state?.exercise === 'highrow'
-const phaseNames = () =>
-  squat() || front()
+let firstSign = 0
+const typed = () => patternOf(state)
+function phaseNames() {
+  const p = typed()
+  if (p && state.pattern !== 'turn' && firstSign) {
+    return p.sign === firstSign
+      ? ['시작', p.action, p.end, '복귀', '종료']
+      : ['시작', '되돌리기', '전환', p.action, p.end]
+  }
+  return squat() || front()
     ? ['준비', '하강', '최저점', '상승', '기립']
     : high()
       ? ['준비', '당김', '당김 끝', '복귀', '완료']
       : ['시작', '진행', '기준점', '후반', '종료']
+}
 const hint = k =>
   k === 'frontSquat'
     ? '정면에서 양쪽 무릎과 발목이 모두 보이게 촬영하세요.'
@@ -136,21 +147,77 @@ for (const id of ['sport', 'exercise'])
   for (const [k, [label]] of Object.entries(profiles)) $(id).add(new Option(label, k))
 for (const [k, label] of Object.entries(views)) $('camera').add(new Option(label, k))
 for (const [k, label] of Object.entries(signals)) $('signal').add(new Option(label, k))
-$('sport').onchange = () => {
-  put('demoText', { frontSquat: '정면 예시', highrow: '하이로우 예시' }[$('sport').value] || '스쿼트 예시')
-  put('hint', hint($('sport').value))
-  put('guideTitle', profiles[$('sport').value][0] + ' · 올바른 자세')
-  html('guideBody', guideHtml($('sport').value))
+for (const id of ['homePattern', 'pattern']) {
+  $(id).add(new Option('자동 · 움직임 찾기', 'auto'))
+  for (const [value, p] of Object.entries(patterns)) $(id).add(new Option(p.label, value))
 }
-$('sport').onchange()
+for (const [value, text] of Object.entries(checks)) $('focus').add(new Option(text, value))
+for (const k of ['handGap', 'legGap', 'cross']) $('metric').add(new Option(signals[k] + ' px', k))
+let preset = 'squat'
+const homePattern = () => patternOf({ exercise: $('sport').value, pattern: $('homePattern').value })
+function homeHint() {
+  if ($('sport').value !== 'custom') return hint($('sport').value)
+  const p = homePattern()
+  return p
+    ? '예시 · ' + p.example + ' / ' + p.view
+    : '이름은 기록용입니다. 동작을 고르거나 분석 후 측정한 관절에 맞춰 선택하세요.'
+}
+function updateHome() {
+  const sport = $('sport').value,
+    custom = sport === 'custom',
+    p = homePattern()
+  $('presetBox').hidden = custom
+  $('customSetup').hidden = !custom
+  $('byPattern').setAttribute('aria-pressed', String(custom))
+  $('bySport').setAttribute('aria-pressed', String(!custom))
+  put(
+    'demoText',
+    custom
+      ? p
+        ? '유형 예시'
+        : '밀기 예시'
+      : { frontSquat: '정면 예시', highrow: '하이로우 예시' }[sport] || '스쿼트 예시'
+  )
+  put('hint', homeHint())
+  put('guideTitle', (p?.label || profiles[sport][0]) + ' · 자세 안내')
+  html('guideBody', guideHtml(sport, $('homePattern').value))
+}
+$('sport').onchange = () => {
+  if ($('sport').value !== 'custom') preset = $('sport').value
+  updateHome()
+}
+$('homePattern').onchange = updateHome
+click('byPattern', () => {
+  $('sport').value = 'custom'
+  updateHome()
+})
+click('bySport', () => {
+  $('sport').value = preset
+  updateHome()
+})
+$('sport').value = 'custom'
+updateHome()
 const config = exercise => ({
   exercise,
+  pattern: 'auto',
+  focus: 'auto',
   camera: cameraOf({ exercise }),
   signal: profiles[exercise][1],
   direction: profiles[exercise][2],
   autoSide: !['highrow', 'squat', 'frontSquat'].includes(exercise),
   customName: ''
 })
+function homeConfig() {
+  const exercise = $('sport').value
+  return exercise === 'custom'
+    ? {
+        ...config(exercise),
+        ...patternConfig($('homePattern').value),
+        customName: $('homeName').value.trim()
+      }
+    : config(exercise)
+}
+
 const metricName = () => (high() ? '손목 세로' : signals[key])
 const valueText = n => (unit(key) === 'px' ? px(n) : fmt(n))
 const defaultJoint = () =>
@@ -158,9 +225,10 @@ const defaultJoint = () =>
     ? 25 + base
     : high()
       ? 15
-      : ({ knee: 25, hip: 23, y: 23, footY: 27, footX: 27, trunk: 11, chest: 11, shoulder: 13 }[key] || 15) +
-        base
-const getTitle = () => state.customName.trim() || profiles[state.exercise][0]
+      : ({ knee: 25, hip: 23, y: 23, footY: 27, footX: 27, legGap: 25, trunk: 11, chest: 11, shoulder: 13 }[
+          key
+        ] || 15) + base
+const getTitle = () => state.customName.trim() || typed()?.label || profiles[state.exercise][0]
 const generic = () => !squat() && !high() && !front()
 $('metric').add(new Option('무릎 간격 / 발목 간격 %', 'spacing'))
 function sync() {
@@ -169,7 +237,12 @@ function sync() {
   $('camera').value = cameraOf(state)
   $('customName').hidden = !['custom', 'hold'].includes(state.exercise)
   $('customName').value = state.customName
-  $('signalBox').hidden = !generic()
+  $('patternBox').hidden = state.exercise !== 'custom'
+  $('focusBox').hidden = state.exercise !== 'custom' || state.signal === 'manual'
+  $('pattern').value = state.pattern
+  $('focus').value = state.focus
+  $('focus').options[0].textContent = '기본 · ' + checks[typed()?.focus || 'none']
+  $('signalBox').hidden = !generic() || !!typed()
   $('dirBox').hidden = $('autoBox').hidden = !generic() || state.signal === 'manual'
   $('autoSide').checked = state.autoSide
   $('direction').value = state.direction
@@ -183,15 +256,28 @@ function sync() {
         : option.value === 'pull'
           ? !high()
           : squat() &&
-            ['left', 'right', 'wristY', 'elbow', 'wristX', 'footY', 'footX', 'chest', 'shoulder'].includes(
-              option.value
-            )
+            [
+              'left',
+              'right',
+              'wristY',
+              'elbow',
+              'wristX',
+              'footY',
+              'footX',
+              'chest',
+              'shoulder',
+              'legGap',
+              'handGap',
+              'cross'
+            ].includes(option.value)
   put(
     'configHelp',
-    hint(state.exercise) +
-      (generic()
-        ? ' 세로 좌표는 아래로, 가로 좌표는 오른쪽으로 커집니다. 반복이 없으면 직접 표시를 선택하세요.'
-        : '')
+    typed()
+      ? typed().view + ' · ' + typed().cue
+      : hint(state.exercise) +
+          (generic()
+            ? ' 세로 좌표는 아래로, 가로 좌표는 오른쪽으로 커집니다. 반복이 없으면 직접 표시를 선택하세요.'
+            : '')
   )
   put(
     'explain',
@@ -210,6 +296,12 @@ function sync() {
     $('explain').textContent +
       ' 이동 폭과 하강량은 화면에서 어깨와 고관절 사이의 대표 길이를 100%로 봅니다. 촬영 방향과 원근에 따라 차이가 납니다. 그래프의 원본 위치는 픽셀 단위입니다.'
   )
+  if (state.exercise === 'custom' && state.signal !== 'manual')
+    put(
+      'explain',
+      $('explain').textContent +
+        ' 유형 분석은 시작·전환·종료 부근의 중앙값을 씁니다. 처음 두 유효 반복보다 범위가 18% 넘게 줄거나 시간이 30% 넘게 짧아지면 표시합니다. 시작·종료 차이가 변화 폭의 22%를 넘을 때도 표시합니다. 요약과 그래프는 전체 구간의 최댓값과 최솟값을 사용합니다.'
+    )
   $('trace').checked = !squat()
   $('joint').value = squat() ? '26' : '15'
   $('metric').value = front()
@@ -234,7 +326,9 @@ function compute() {
   rows = d.rows
   key = d.key
   base = d.base
-  return cycles(rows, key, state.direction, state.id.height)
+  const result = cycles(rows, key, state.direction, state.id.height, typed() ? state.pattern : '')
+  firstSign = result.sign || 0
+  return result
 }
 function recalculate() {
   state.reps = compute().reps
@@ -262,6 +356,27 @@ $('exercise').onchange = e =>
     ...config(e.target.value),
     camera: cameraOf({ exercise: e.target.value, camera: state.camera })
   })
+function selectPattern(value) {
+  const changes = patternConfig(value)
+  if (changes.signal === state.signal || (state.signal === 'auto' && key === changes.signal && rows.length)) {
+    pause()
+    checkpoint()
+    Object.assign(state, { pattern: value, signal: changes.signal, focus: 'auto' })
+    sync()
+    refresh()
+  } else configure(changes)
+}
+$('pattern').onchange = e => selectPattern(e.target.value)
+$('focus').onchange = e => {
+  pause()
+  checkpoint()
+  state.focus = e.target.value
+  refresh()
+}
+$('suggestions').onclick = e => {
+  const id = e.target.closest('[data-pattern]')?.dataset.pattern
+  if (id && Object.hasOwn(patterns, id)) selectPattern(id)
+}
 $('camera').onchange = e => {
   state.camera = e.target.value
   refresh()
@@ -274,7 +389,7 @@ $('customName').oninput = e => {
 $('customName').onchange = () => {
   if (state.frames.length) refresh()
 }
-$('signal').onchange = e => configure({ signal: e.target.value, direction: 0 })
+$('signal').onchange = e => configure({ signal: e.target.value, direction: 0, focus: 'auto' })
 $('direction').onchange = e => configure({ direction: +e.target.value })
 $('autoSide').onchange = e => configure({ autoSide: e.target.checked })
 function active(t) {
@@ -350,7 +465,9 @@ function motionSummary() {
         ? groups
         : manual
           ? '직접 표시'
-          : (base ? '오른쪽' : '왼쪽') + ' 기준') +
+          : ['handGap', 'legGap', 'cross'].includes(key)
+            ? '양쪽 기준'
+            : (base ? '오른쪽' : '왼쪽') + ' 기준') +
     '</p><small>' +
     metricName() +
     ' · ' +
@@ -424,7 +541,7 @@ function reset(data, video, table, src) {
   if (v) v.onseeked = null
   saver.reset()
   if (url) URL.revokeObjectURL(url)
-  state = { ...config(video ? $('sport').value : 'squat'), ...data }
+  state = { ...(video ? homeConfig() : config('squat')), ...data }
   v = video
   pts = table
   url = src
@@ -529,18 +646,23 @@ async function load(file) {
 click('demo', async () => {
   if (busy || !replaceOK() || !(await canLeave())) return
   const sport = $('sport').value,
-    exercise = ['highrow', 'frontSquat'].includes(sport) ? sport : 'squat'
-  const frames = Array.from({ length: 175 }, (_, i) => demoFrame(i / 12, exercise))
+    exercise = ['highrow', 'frontSquat', 'custom'].includes(sport) ? sport : 'squat'
+  const example = exercise === 'custom' ? (homePattern() ? $('homePattern').value : 'press') : null
+  const frames = Array.from({ length: 175 }, (_, i) =>
+    example ? exampleFrame(i / 12, example) : demoFrame(i / 12, exercise)
+  )
   const data = {
     ...config(exercise),
+    ...(example ? patternConfig(example) : {}),
+    example,
     id: {
       duration: 14.5,
       width: 960,
       height: 540,
       size: 0,
-      digest: exercise === 'squat' ? 'synthetic-04' : 'synthetic-' + exercise
+      digest: exercise === 'squat' ? 'synthetic-04' : 'synthetic-' + (example || exercise)
     },
-    name: '예시 체험 · 모의 관절 데이터',
+    name: (example ? patterns[example].label + ' · ' : '') + '예시 체험 · 모의 관절 데이터',
     lo: 0,
     hi: 14.5,
     side: 1,
@@ -549,9 +671,13 @@ click('demo', async () => {
   if (exercise === 'squat') data.reps = detect(frames.map(f => measure(f, 1))).reps
   else {
     const { rows, key } = describe(data)
-    data.reps = cycles(rows, key, data.direction, data.id.height).reps
+    data.reps = cycles(rows, key, data.direction, data.id.height, example).reps
   }
   reset(data, null, null, '')
+  if (example) {
+    $('joint').value = String(defaultJoint())
+    $('metric').value = key
+  }
   jump(state.reps[0]?.c ?? 0)
 })
 click('play', play)
@@ -604,6 +730,7 @@ function options() {
   return {
     side,
     exercise: state.exercise,
+    example: state.example,
     key,
     zoom,
     overlay,
@@ -621,9 +748,8 @@ function draw() {
   inverse = render($('view'), v, near, state.frames, options())
   const { side, phase: stage } = active(clock.time)
   const m = near ? motionRow(near, side) : {}
-  const items = squat()
-    ? ['무릎', '고관절', '발목', '몸통 기울기']
-    : ['팔꿈치', '어깨', '무릎', '몸통 기울기']
+  const lower = squat() || (typed() && ['knee', 'hip', 'legGap', 'footY'].includes(key))
+  const items = lower ? ['무릎', '고관절', '발목', '몸통 기울기'] : ['팔꿈치', '어깨', '무릎', '몸통 기울기']
   if (front()) {
     const row = near && !busy ? rows[nearest(rows, near.t)] : null
     html(
@@ -641,7 +767,7 @@ function draw() {
             '<div><small>' +
             k +
             '</small><b>' +
-            fmt((squat() ? [m.knee, m.hip, m.ankle, m.trunk] : [m.elbow, m.shoulder, m.knee, m.trunk])[i]) +
+            fmt((lower ? [m.knee, m.hip, m.ankle, m.trunk] : [m.elbow, m.shoulder, m.knee, m.trunk])[i]) +
             '</b></div>'
         )
         .join('')
@@ -1038,13 +1164,37 @@ function coaching(i, j) {
 }
 function refresh(save = true) {
   const { frames, reps, side } = state
+  const previousKey = key
   const found = compute()
+  if (state.signal === 'auto' && rows.length && key !== previousKey) $('metric').value = key
   scale = torsoScale(frames)
   issues = found.issues
   stats = reps.map(r => (squat() ? metrics(rows, r) : summarize(rows, r, key)))
-  report = coach({ ...state, stats, base })
+  report = coach({ ...state, stats, base, resolved: key })
+  for (const option of $('focus').options)
+    option.disabled = !allowedFocus(state.signal === 'auto' && !rows.length ? 'auto' : key, option.value)
+  if (state.signal === 'auto' && rows.length && !allowedFocus(key, state.focus)) {
+    state.focus = $('focus').value = 'auto'
+  }
+  const suggested =
+    state.exercise === 'custom' && !typed() && key !== 'manual' && rows.some(x => Number.isFinite(x[key]))
+      ? choicesFor(key, rows, scale)
+      : []
+  $('suggestions').hidden = !suggested.length
+  html(
+    'suggestions',
+    suggested.length
+      ? '<b>' +
+          esc(signals[key]) +
+          ' 기준</b> · 여러 관절의 움직임에서 찾은 후보입니다. 실제 동작을 골라 자세를 확인하세요.<div class="row">' +
+          suggested
+            .map(id => '<button data-pattern="' + id + '">' + esc(patterns[id].label) + '</button>')
+            .join('') +
+          '</div>'
+      : ''
+  )
   $('recalc').hidden = key === 'manual'
-  $('config').hidden = !v
+  $('config').hidden = !v && !state.example
   $('movie').hidden = !v || !frames.length
   $('side').value = base
   $('tools').hidden = $('plotBox').hidden = $('compare').hidden = $('add').hidden = !rows.length
@@ -1077,8 +1227,13 @@ function refresh(save = true) {
               ? 'MediaPipe'
               : '모의 관절 데이터') +
           '</small>'
-        : '<h3>분석 준비</h3><p>곧게 선 자세에서 시작해 한 세트가 끝나는 지점까지 구간을 정하세요. 한 명만 보이면 바로 분석할 수 있습니다.</p>'
+        : '<h3>분석 준비</h3><p>동작을 시작하기 전부터 한 세트가 끝나는 지점까지 구간을 정하세요. 한 명만 보이면 바로 분석할 수 있습니다.</p>'
   )
+  if (typed())
+    $('summary').insertAdjacentHTML(
+      'afterbegin',
+      '<span class="patternName">' + esc(typed().label) + ' · ' + esc(checks[focusOf(state)]) + '</span>'
+    )
   $('summary')
     .querySelectorAll('[data-pair]')
     .forEach(btn => (btn.onclick = () => compare(...btn.dataset.pair.split(',').map(Number))))
@@ -1121,7 +1276,7 @@ function refresh(save = true) {
       '<details><summary>' +
       esc(getTitle()) +
       ' · 올바른 자세</summary>' +
-      guideHtml(state.exercise) +
+      guideHtml(state.exercise, state.pattern) +
       '</details>'
   )
   // 피드백을 누르면 문제가 보이는 반복의 그 장면으로 이동한다.
@@ -1144,8 +1299,19 @@ function refresh(save = true) {
         if ($('player').getBoundingClientRect().bottom < 160) $('player').scrollIntoView({ block: 'start' })
       }
     })
+  if (state.exercise === 'custom' && report.findings.length) {
+    const first = report.findings.find(f => f.reps.length)
+    const shortcut = document.createElement('button')
+    shortcut.className = 'wide feedbackJump'
+    shortcut.textContent = first
+      ? '피드백 보기 · ' + (first.reps[0] + 1) + '회차 ' + first.title
+      : '자세 피드백 보기'
+    shortcut.onclick = () => $('feedback').scrollIntoView({ block: 'start' })
+    $('summary').append(shortcut)
+  }
   if (stats.length) click('first', () => review(0, true))
   if (stats.length > 1) click('final', () => review(stats.length - 1, true))
+
   if (save) persist(current)
   draw()
 }
@@ -1207,6 +1373,8 @@ function summaryOf() {
     exercise: state.exercise,
     camera: cameraOf(state),
     signal: key,
+    pattern: state.pattern,
+    focus: state.focus,
     unit: unit(key) === 'px' ? '%' : '°',
     reps: stats.length,
     avgTotal: mean('total'),
@@ -1220,8 +1388,10 @@ function summaryOf() {
 function recordOf() {
   const { id, lo, hi, side, frames, reps, exercise, signal, direction, autoSide, customName, method } = state
   return {
-    version: 'form-lab/0.7',
+    version: 'form-lab/0.8',
     camera: cameraOf(state),
+    pattern: state.pattern,
+    focus: state.focus,
     id,
     lo,
     hi,
@@ -1374,7 +1544,7 @@ async function record() {
   click('restore', () => $('json').click())
   click('export', () => {
     const data = {
-      version: 'form-lab/0.7',
+      version: 'form-lab/0.8',
       view: cameraOf(state) === 'unknown' ? 'unspecified' : cameraOf(state),
       ...state,
       stats,
@@ -1452,3 +1622,5 @@ click('movie', async () => {
     jump(prev)
   }
 })
+
+$('upload').disabled = $('demo').disabled = false

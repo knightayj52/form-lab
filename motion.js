@@ -3,7 +3,9 @@ import { angle, good, measure, avg, distance } from './engine.js'
 
 import { profiles, signals } from './profiles.js'
 export const unit = k =>
-  ['pull', 'wristX', 'wristY', 'y', 'footY', 'footX', 'chest'].includes(k) ? 'px' : '°'
+  ['pull', 'wristX', 'wristY', 'y', 'footY', 'footX', 'chest', 'handGap', 'legGap', 'cross'].includes(k)
+    ? 'px'
+    : '°'
 const q = (arr, f) => [...arr].sort((a, b) => a - b)[Math.round((arr.length - 1) * f)]
 const coord = (p, k = 'y') => (good(p) ? p[k] : null)
 export function motionRow(f, s) {
@@ -17,8 +19,12 @@ export function motionRow(f, s) {
   const hidden =
     overlap ||
     !!(good(el) && good(sh) && good(w) && Math.min(distance(w, el), distance(sh, el)) < 0.27 * torso)
+  const both = i => good(p[i]) && good(p[i + 1])
   return {
     ...measure(f, s),
+    handGap: both(15) ? Math.abs(p[15].x - p[16].x) : null,
+    legGap: both(25) ? Math.abs(p[25].x - p[26].x) : null,
+    cross: both(15) && both(23) ? (p[15].x + p[16].x - p[23].x - p[24].x) / 2 : null,
     hidden,
     elbow: hidden ? null : angle(sh, el, w),
     shoulder: angle(p[23 + s], sh, el),
@@ -50,7 +56,9 @@ export function describe(state) {
   let base = side
   if (signal === 'auto' || state.autoSide) {
     const candidates =
-      signal === 'auto' ? Object.keys(signals).filter(k => !['manual', 'auto'].includes(k)) : [signal]
+      signal === 'auto'
+        ? Object.keys(signals).filter(k => !['manual', 'auto', 'handGap', 'legGap', 'cross'].includes(k))
+        : [signal]
     let best = -1
     for (const k of candidates)
       for (const s of state.autoSide ? [0, 1] : [side]) {
@@ -79,7 +87,7 @@ export function describe(state) {
   })
   return { rows, base, key }
 }
-export function cycles(rows, key, direction, height) {
+export function cycles(rows, key, direction, height, pattern = '') {
   const reps = [],
     issues = []
   if (key === 'manual' || !rows.length) return { reps, issues }
@@ -89,7 +97,7 @@ export function cycles(rows, key, direction, height) {
   const low = q(values, 0.07),
     top = q(values, 0.93),
     width = top - low
-  if (values.length < 5 || width < (unit(key) === '°' ? 14 : height * 0.055))
+  if (values.length < 5 || width < (unit(key) === '°' ? 14 : height * (pattern === 'calf' ? 0.018 : 0.055)))
     return {
       reps,
       issues: [
@@ -113,7 +121,7 @@ export function cycles(rows, key, direction, height) {
     }
     last = r
     if (!peak) {
-      if (r.z < 0.27 && (!foot || r.z <= foot.z || r.t - foot.t > 0.8)) foot = r
+      if (r.z < 0.27 && (!foot || r.z <= foot.z || (r.t - foot.t > 0.8 && (!pattern || r.z < 0.07)))) foot = r
       if (r.z > 0.62) {
         if (foot) peak = r
         else if (!missing) {
@@ -147,7 +155,7 @@ export function cycles(rows, key, direction, height) {
     }
     r.e = end.t
   }
-  return { reps, issues }
+  return { reps, issues, sign }
 }
 export function armOf(rows, r) {
   const range = rows.filter(x => x.t >= r.a && x.t <= r.e)

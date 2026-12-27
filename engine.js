@@ -89,7 +89,7 @@ export function restore(r, id) {
   }
   if (
     !r ||
-    !['form-lab/0.4', 'form-lab/0.6', 'form-lab/0.7'].includes(r.version) ||
+    !['form-lab/0.4', 'form-lab/0.6', 'form-lab/0.7', 'form-lab/0.8'].includes(r.version) ||
     !r.id ||
     !['width', 'height', 'size', 'digest'].every(k => r.id[k] === id[k]) ||
     // 브라우저마다 같은 영상의 길이를 조금 다르게 읽으므로 0.1초까지는 같은 영상으로 본다.
@@ -152,6 +152,17 @@ export function restore(r, id) {
       ? { exercise: 'squat', signal: 'knee', direction: -1, autoSide: false, customName: '' }
       : r
   const { exercise, signal, direction, autoSide, customName } = config
+  const current = r.version === 'form-lab/0.8'
+  const pattern = current ? config.pattern : 'auto',
+    focus = current ? config.focus : 'auto'
+  if (
+    typeof pattern !== 'string' ||
+    typeof focus !== 'string' ||
+    !allowedFocus(signal, focus) ||
+    (pattern !== 'auto' && (!Object.hasOwn(patterns, pattern) || patterns[pattern].signal !== signal)) ||
+    (exercise !== 'custom' && (pattern !== 'auto' || focus !== 'auto'))
+  )
+    bad()
   if (
     typeof exercise !== 'string' ||
     !Object.hasOwn(profiles, exercise) ||
@@ -167,6 +178,8 @@ export function restore(r, id) {
   return {
     exercise,
     camera: cameraOf(config),
+    pattern,
+    focus,
     signal,
     direction,
     autoSide,
@@ -180,4 +193,5 @@ export function restore(r, id) {
   }
 }
 
+import { patterns, allowedFocus } from './patterns.js'
 import { profiles, signals, cameraOf } from './profiles.js'
