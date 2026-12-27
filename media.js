@@ -157,14 +157,7 @@ export async function analyze(v, pts, lo, hi, anchor, progress, signal) {
       result = await ai.detect(img)
     }
     signal.throwIfAborted()
-    const groups = result.landmarks.map(l => {
-      const p = {}
-      l.forEach(({ x, y, visibility }, k) => {
-        if (x >= 0 && x <= 1 && y >= 0 && y <= 1)
-          p[k] = { x: x * w, y: y * h, v: visibility ?? 0, ...(ai.cpu ? { cpu: true } : {}) }
-      })
-      return p
-    })
+    const groups = landmarkGroups(result, w, h, ai.cpu)
     const person = lost < 6 ? pick(groups, target) : null
     if (!frames.length && !person && groups.length > 1)
       throw Error('여러 사람이 보입니다. 시작 화면에서 분석할 사람의 몸통을 선택하세요.')
@@ -253,4 +246,15 @@ async function cpuModel() {
   } catch {
     throw Error('모델 준비에 실패했습니다. 인터넷 연결과 브라우저 그래픽 지원을 확인하세요.')
   }
+}
+
+export function landmarkGroups(result, w, h, cpu = false) {
+  return result.landmarks.map(landmarks => {
+    const p = {}
+    landmarks.forEach(({ x, y, visibility }, i) => {
+      if (x >= 0 && x <= 1 && y >= 0 && y <= 1)
+        p[i] = { x: x * w, y: y * h, v: visibility ?? 0, ...(cpu ? { cpu: true } : {}) }
+    })
+    return p
+  })
 }

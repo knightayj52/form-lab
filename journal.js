@@ -12,6 +12,10 @@ export const localDay = (date = new Date()) =>
 export function validDate(x) {
   return typeof x === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x) && localDay(new Date(x + 'T12:00:00')) === x
 }
+export function liveNote(live) {
+  if (!live || typeof live.mode !== 'string' || typeof live.tip !== 'string') return {}
+  return { live: { mode: live.mode.slice(0, 40), tip: live.tip.slice(0, 320) } }
+}
 export function normalizeSet(raw) {
   const title = String(raw.title || '').trim()
   if (!title || title.length > 100 || !validDate(raw.date)) throw Error('운동 이름과 날짜를 확인하세요.')
@@ -159,8 +163,9 @@ export function createJournal({ open, modal, records, changed, history, notify, 
       const data = raw && JSON.parse(raw)
       if (data && Array.isArray(data.sets) && Array.isArray(data.routines)) {
         content = {
-          sets: data.sets.map(s => ({ ...normalizeSet(s), id: s.id, video: s.video })),
+          sets: data.sets.map(s => ({ ...normalizeSet(s), ...liveNote(s.live), id: s.id, video: s.video })),
           routines: data.routines,
+          plan: data.plan ?? null,
           until: Number(data.until) || 0
         }
       }
@@ -425,7 +430,13 @@ export function createJournal({ open, modal, records, changed, history, notify, 
       '></label>'
     open(
       input.video ? '영상 세트 기록' : existing ? '세트 수정' : '새 세트 기록',
-      '<form id="setForm" class="journal"><label>운동 이름<input name="title" list="exerciseNames" required maxlength="80" value="' +
+      '<form id="setForm" class="journal">' +
+        (item.live
+          ? '<small>실시간 코치 · 세트를 저장하면 운동 유형과 마지막 교정 문구도 이 기기에 남습니다. ' +
+            esc(item.live.tip) +
+            '</small>'
+          : '') +
+        '<label>운동 이름<input name="title" list="exerciseNames" required maxlength="80" value="' +
         esc(item.title) +
         '" placeholder="예) 하이로우"' +
         locked +
@@ -489,7 +500,12 @@ export function createJournal({ open, modal, records, changed, history, notify, 
       e.preventDefault()
       try {
         const item = normalizeSet(Object.fromEntries(new FormData(f)))
-        const entry = { ...item, id: existing?.id || crypto.randomUUID(), video: input.video || null }
+        const entry = {
+          ...item,
+          ...liveNote(existing?.live || input.live),
+          id: existing?.id || crypto.randomUUID(),
+          video: input.video || null
+        }
         const until = f.elements.start.checked && entry.rest ? Date.now() + entry.rest * 1000 : content.until
         if (!save({ ...content, until, sets: [entry, ...content.sets.filter(s => s !== existing)] })) return
         date = item.date
@@ -508,6 +524,15 @@ export function createJournal({ open, modal, records, changed, history, notify, 
     show,
     form,
     attach: s => linked(s, content.sets),
+    plan: () => content.plan || null,
+    savePlan: plan => save({ ...content, plan }),
+    routines: () => content.routines,
+    addRoutine(name, names) {
+      const id = crypto.randomUUID()
+      if (!save({ ...content, routines: [{ id, name, names }, ...content.routines] })) return false
+      routineId = id
+      return true
+    },
     manual: () => content.sets.filter(s => !s.video),
     remove: key => save({ ...content, sets: content.sets.filter(s => s.video !== key) })
   }

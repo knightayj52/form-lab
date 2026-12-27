@@ -833,6 +833,7 @@ test('service worker precaches every module, expires only previous app caches an
       'form-lab-shell-0140a',
       'form-lab-shell-0160a',
       'form-lab-shell-0180a',
+      'form-lab-shell-0200a',
       'other-app'
     ],
     delete: k => deleted.push(k)
@@ -859,7 +860,8 @@ test('service worker precaches every module, expires only previous app caches an
     'form-lab-shell-080a',
     'form-lab-shell-0100a',
     'form-lab-shell-0140a',
-    'form-lab-shell-0160a'
+    'form-lab-shell-0160a',
+    'form-lab-shell-0180a'
   ])
   assert.ok(!urls.some(x => /\.mp4|\.json/.test(x)))
   for (const request of [
@@ -1915,5 +1917,249 @@ test('cancelling a comparison export releases the capture stream and rejects par
     for (const [k, v] of Object.entries({ document: doc, window: win, MediaRecorder: media }))
       if (v === undefined) delete globalThis[k]
       else globalThis[k] = v
+  }
+})
+
+import {
+  liveModes,
+  liveConfig,
+  liveTracker,
+  demoAt,
+  feedbackFor,
+  deviceVoice,
+  speechGuide
+} from '../realtime.js'
+import { landmarkGroups } from '../media.js'
+import { liveNote } from '../journal.js'
+import { recommend, validPlan, modeOf, progressOf } from '../planner.js'
+
+function stream20(mode, seconds = 14.5, fps = 12, source = t => [demoAt(mode, t).p]) {
+  const tracker = liveTracker(mode, 960, 540, 'side')
+  for (let i = 0; i <= seconds * fps; i++) tracker.read(source(i / fps), i / fps)
+  return tracker.summary()
+}
+test('자동·움직임 19개·전용 3개에서 첫 복귀부터 네 번을 한 번씩만 확인', () => {
+  assert.equal(Object.keys(liveModes).length, 23)
+  for (const mode of Object.keys(liveModes)) {
+    const { events } = stream20(mode)
+    assert.deepEqual(
+      events.map(e => e.count),
+      [1, 2, 3, 4],
+      mode
+    )
+    assert.ok(
+      events.every(e => e.seconds > 0 && e.range > 0 && ['%', '°'].includes(e.unit)),
+      mode
+    )
+  }
+})
+test('실시간 전용 스쿼트 촬영 방향과 프리셋 매핑', () => {
+  assert.equal(liveConfig('sport-frontSquat', 'side').camera, 'front')
+  assert.equal(liveConfig('sport-squat', 'front').camera, 'side')
+  assert.equal(modeOf({ exercise: 'highrow' }), 'sport-highrow')
+  assert.equal(modeOf({ exercise: 'custom', pattern: 'hinge' }), 'hinge')
+  assert.equal(modeOf({ exercise: 'deadlift' }), 'hinge')
+  assert.equal(modeOf({ exercise: 'unknown' }), 'auto')
+  assert.throws(() => liveConfig('__proto__'))
+})
+test('저속 표본과 장시간 구간 교체에서 중복 계수 방지', () => {
+  assert.equal(stream20('row', 14.5, 8).count, 4)
+  assert.equal(stream20('auto', 63, 12, t => [demoAt('auto', t % 3.5).p]).count, 18)
+})
+test('부분 동작, 멈춰 있는 관절은 실시간 횟수에 더하지 않는다', () => {
+  assert.equal(stream20('row', 2.3).count, 0)
+  assert.equal(stream20('row', 6, 10, () => [demoAt('row', 2).p]).count, 0)
+})
+test('실시간 여러 사람, 시각 역행, 사람 없음과 관절 가림을 구분한다', () => {
+  const r = liveTracker('row', 960, 540)
+  const p = demoAt('row', 0).p
+  assert.match(r.read([p, p], 0).warning, /한 사람/)
+  assert.equal(r.read([p], 0), null)
+  assert.equal(r.read([p], -1), null)
+  assert.match(r.read([], 1).warning, /어깨/)
+  delete p[15]
+  delete p[16]
+  assert.match(r.read([p], 2).warning, /가려/)
+  assert.equal(r.summary().count, 0)
+})
+test('중간에 인물이 사라지거나 둘이 된 경우 앞뒤 반쪽 동작은 연결하지 않는다', () => {
+  for (const both of [true, false]) {
+    const result = stream20('row', 3.5, 12, t => {
+      const p = demoAt('row', t).p
+      return t > 1.3 && t < 2.4 ? (both ? [p, p] : []) : [p]
+    })
+    assert.equal(result.count, 0)
+  }
+})
+test('반복별 실제 교정 문구와 측정 보류를 분리한다', () => {
+  assert.ok(stream20('row').events.at(-1).cue.tip.includes('팔꿈치'))
+  assert.equal(feedbackFor([{ title: '측정 보류', level: 'warn', reps: [0] }], 0, 'row'), null)
+  assert.equal(feedbackFor([{ title: '기준', level: 'good', reps: [0] }], 0, 'row'), null)
+  assert.equal(feedbackFor([{ title: '교정', level: 'warn', reps: [1], text: '범위 확인.' }], 0, 'row'), null)
+})
+test('카메라 좌표 배율과 간편 모델 가시성을 변환하고 화면 밖 점은 제외', () => {
+  const pts = landmarkGroups(
+    {
+      landmarks: [
+        [
+          { x: 0.25, y: 0.6, visibility: 0.9 },
+          { x: -0.2, y: 0.1 }
+        ]
+      ]
+    },
+    480,
+    720,
+    true
+  )
+  assert.deepEqual(pts, [{ 0: { x: 120, y: 432, v: 0.9, cpu: true } }])
+})
+test('음성은 기기 내 한국어만 선택하고 없으면 자막을 유지한다', () => {
+  const remote = { lang: 'ko-KR', localService: false }
+  assert.equal(deviceVoice([remote, { lang: 'en-US', localService: true }]), undefined)
+  let notice = ''
+  const guide = speechGuide({ speechSynthesis: { getVoices: () => [remote] } }, m => (notice = m))
+  assert.equal(guide.say('1회', 0), false)
+  assert.match(notice, /자막/)
+})
+test('같은 음성 경고를 제한하고 종료 때 음성 대기를 해제한다', () => {
+  const spoken = [],
+    voice = { lang: 'ko_KR', localService: true }
+  let stopped = 0
+  const guide = speechGuide(
+    {
+      speechSynthesis: { getVoices: () => [voice], speak: u => spoken.push(u), cancel: () => stopped++ },
+      SpeechSynthesisUtterance: class {
+        constructor(t) {
+          this.text = t
+        }
+      }
+    },
+    () => {}
+  )
+  assert.ok(guide.say('화면 확인', 0))
+  assert.equal(guide.say('화면 확인', 3), false)
+  assert.equal(guide.say('목표 달성', 3, true), true)
+  guide.stop()
+  assert.equal(spoken.length, 2)
+  assert.equal(spoken[0].voice, voice)
+  assert.equal(stopped, 2)
+})
+const date20 = '2026-12-29'
+const plan20 = (settings = {}, sets = [], records = []) => recommend(settings, sets, records, date20)
+test('기록이 없는 새 게스트도 연도 경계에 맞춰 7일 계획을 만든다', () => {
+  const p = plan20()
+  assert.ok(validPlan(p))
+  assert.equal(p.sample, 0)
+  assert.deepEqual(
+    p.schedule.map(d => d.date),
+    ['2026-12-29', '2026-12-31', '2027-01-02']
+  )
+  assert.equal(progressOf(p.schedule, [], date20).done, 0)
+})
+test('집중 부위와 주당 횟수, 회당 시간, 기구를 반영하고 같은 날 운동명 중복을 피한다', () => {
+  const p = plan20({ focus: 'lower', tool: '맨몸', days: 5, minutes: 45 })
+  assert.equal(p.schedule.length, 5)
+  assert.equal(p.schedule[0].items[0].mode, 'sport-squat')
+  assert.ok(
+    p.schedule.every(
+      d => d.items.every(x => x.equipment === '맨몸') && new Set(d.items.map(x => x.title)).size === 5
+    )
+  )
+  const q = plan20({ focus: 'upper', tool: '머신', minutes: 10 })
+  assert.equal(q.schedule[0].items[0].mode, 'sport-highrow')
+  assert.equal(q.schedule[0].items.length, 2)
+})
+test('선호 운동이 기구 조건과 맞지 않으면 제외 이유를 표시한다', () => {
+  const p = plan20({ preferred: '덤벨 로우, 하이로우 머신', tool: '머신' })
+  assert.deepEqual(p.excluded, ['덤벨 로우'])
+  assert.ok(!p.choices.some(x => x.equipment === '덤벨'))
+})
+test('최근 28일만 사용하고 높은 체감 강도·남은 횟수에 따라 분량을 조절한다', () => {
+  for (const effort of [{ rpe: 9 }, { rir: 0 }]) {
+    const prev = { title: '나의 운동', date: '2026-12-02', reps: 6, kg: 35, ...effort }
+    const p = plan20({ minutes: 30, aim: 'balance' }, [
+      prev,
+      { ...prev, date: '2026-12-01' },
+      { ...prev, date: '2026-12-30' }
+    ])
+    assert.equal(p.sample, 1)
+    const x = p.schedule[0].items.find(x => x.title === prev.title)
+    assert.equal(x.sets, 1)
+    assert.equal(x.rest, 90)
+    assert.equal(x.reps, 6)
+    assert.match(x.reason, /35kg/)
+    assert.equal(x.kg, undefined)
+  }
+})
+test('영상은 연결 일지와 중복하지 않고 교정 근거와 분석 모드를 전달한다', () => {
+  const video = {
+    key: 'k',
+    title: '당기기',
+    when: +new Date(date20 + 'T12:00'),
+    reps: 9,
+    exercise: 'custom',
+    pattern: 'row',
+    findings: [
+      { level: 'warn', title: '확인 보류' },
+      { level: 'info', practice: true, title: '빠른 복귀', text: '복귀를 비교하세요.' }
+    ]
+  }
+  const p = plan20({ aim: 'form' }, [{ video: 'k', reps: 9, date: date20, title: video.title }], [video])
+  assert.equal(p.sample, 1)
+  const x = p.schedule[0].items[0]
+  assert.equal(x.mode, 'row')
+  assert.match(x.reason, /빠른 복귀/)
+  assert.equal(x.sets, 1)
+})
+test('직접 저장한 실시간 코치의 마지막 조언과 유형만 다음 추천에 사용한다', () => {
+  const note = liveNote({ mode: 'curl', tip: '위팔 확인', frames: [{}] })
+  assert.equal(note.live.frames, undefined)
+  const p = plan20({ aim: 'form' }, [{ date: date20, title: '팔 운동', reps: 8, ...note }])
+  assert.equal(p.schedule[0].items[0].mode, 'curl')
+  assert.match(p.schedule[0].items[0].reason, /위팔 확인/)
+  assert.deepEqual(liveNote(null), {})
+})
+test('계획 진도는 예정일과 기구를 맞추고 초과 세트와 미래 날짜를 제외한다', () => {
+  const p = plan20({ preferred: '하이로우 머신' })
+  const set = { title: '하이로우 머신', equipment: '머신', reps: 4, date: date20 }
+  const result = progressOf(
+    p.schedule,
+    [set, set, { ...set, equipment: '밴드' }, { ...set, date: p.schedule[1].date }],
+    date20
+  )
+  assert.equal(result.done, 1)
+  assert.equal(result.counts[0][0], 2)
+})
+test('조건 범위를 벗어나거나 깨진 저장 계획은 적용하지 않는다', () => {
+  for (const input of [
+    { days: 7 },
+    { minutes: 0 },
+    { start: '2026-02-29' },
+    { preferred: '가'.repeat(81) },
+    { aim: 'constructor' }
+  ])
+    assert.throws(() => plan20(input))
+  const p = plan20()
+  assert.equal(validPlan(null), false)
+  p.schedule[0].items[0].sets = '<img>'
+  assert.equal(validPlan(p), false)
+})
+test('측면 스쿼트에서 양쪽 무릎 추정이 크게 다르면 각도와 계수를 보류한다', () => {
+  const p = demoAt('sport-squat', 0).p
+  const q = demoAt('sport-squat', 1.8).p
+  for (const k of [24, 26, 28]) p[k] = q[k]
+  const r = liveTracker('sport-squat', 960, 540).read([p], 0)
+  assert.equal(r.measured, false)
+  assert.match(r.warning, /무릎/)
+  assert.equal(r.count, 0)
+})
+test('반복 재계산 사이에도 최신 관절과 같은 쪽을 표시한다', () => {
+  const tracker = liveTracker('sport-squat', 960, 540)
+  for (let i = 0; i < 30; i++) {
+    const frame = demoAt('sport-squat', i / 12)
+    for (const j of [23, 25, 27]) delete frame.p[j]
+    const r = tracker.read([frame.p], i / 12)
+    assert.equal(r.side, 1)
+    assert.equal(r.value, measure(frame, 1).knee)
   }
 })

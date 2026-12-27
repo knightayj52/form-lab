@@ -1,4 +1,6 @@
 // © 2026 영쌤클래스 · 교육용으로 제작 · 무단 복제·재배포 금지
+import { openPlan, modeOf } from './planner.js'
+import { openLive } from './live.js'
 import { avg, clamp, nearest, sideOf, measure, restore, note } from './engine.js'
 import { patterns, checks, allowedFocus, focusOf, patternConfig, patternOf, choicesFor } from './patterns.js'
 import { exampleFrame } from './examples.js'
@@ -86,7 +88,7 @@ click('settings', () => {
       $('explain').textContent +
       '</p><p>' +
       note +
-      '</p><small>FORM LAB v0.18.0 · 분석은 이 기기에서 진행됩니다. 마이에서 Google Drive 백업을 선택할 수 있습니다.<br>© 2026 영쌤클래스 · 교육용으로 제작 · 무단 복제·재배포 금지</small>'
+      '</p><small>FORM LAB v0.20.0 · 분석은 이 기기에서 진행됩니다. 마이에서 Google Drive 백업을 선택할 수 있습니다.<br>© 2026 영쌤클래스 · 교육용으로 제작 · 무단 복제·재배포 금지</small>'
   )
   $('fps').onchange = e => {
     fps = clamp(+e.target.value || 25, 1, 240)
@@ -2165,6 +2167,26 @@ async function record(recent) {
     downloadRecord(data)
   })
 }
+function startLive() {
+  const cfg = homeConfig()
+  openLive({
+    open,
+    modal,
+    journal,
+    mode: modeOf(cfg),
+    title: cfg.exercise === 'custom' ? cfg.customName : profiles[cfg.exercise][0],
+    camera: cfg.camera
+  })
+}
+async function startPlan() {
+  pause()
+  const space = db
+  await flush()
+  await loadSessions()
+  if (db === space && !modal.open) openPlan({ open, modal, journal, records: () => sessions })
+}
+click('openLive', startLive)
+click('openPlan', startPlan)
 async function openJournal() {
   pause()
   const space = db
@@ -2274,6 +2296,8 @@ click('movie', async () => {
 })
 
 $('upload').disabled = $('demo').disabled = false
+if (location.hash === '#live') startLive()
+if (location.hash === '#plan') startPlan()
 if (location.hash === '#analyze') view('newSet')
 if (location.hash === '#journal') openJournal()
 if (location.hash === '#growth') view('growth')

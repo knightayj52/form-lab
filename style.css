@@ -2696,3 +2696,114 @@ nav button,
     font-size: 13px;
   }
 }
+.twoCoach {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.shortcuts {
+  margin: 10px 0;
+}
+.shortcuts button {
+  font-size: 14px;
+  min-height: 48px;
+  padding: 6px;
+  background: #1c2221;
+  border: 1px solid #34413b;
+}
+.shortcuts svg {
+  color: var(--lime);
+  width: 18px;
+}
+.coachIntro {
+  display: grid;
+  gap: 8px;
+  padding: 14px 15px;
+  border-radius: 15px;
+  background: #1a1f23;
+  border: 1px solid #30383e;
+  overflow-wrap: anywhere;
+}
+.coachIntro strong,
+#repsNow {
+  font-size: 24px;
+  color: var(--lime);
+  font-variant-numeric: tabular-nums;
+}
+.coachIntro b,
+.streaming b {
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+.journal progress {
+  accent-color: var(--lime);
+  height: 9px;
+  width: 100%;
+  display: block;
+}
+.dayTabs {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 5px;
+}
+.dayTabs button {
+  font-size: 13px;
+  padding: 7px 1px;
+}
+.dayTabs [aria-pressed='true'] {
+  background: #28351c;
+  color: var(--lime);
+  border-color: var(--lime);
+}
+.planItem .between span {
+  color: var(--lime);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.planItem summary {
+  cursor: pointer;
+  color: var(--lime);
+  padding-block: 8px;
+}
+.planItem label {
+  margin: 5px 0;
+}
+.streaming {
+  gap: 9px;
+}
+#liveView {
+  display: block;
+  width: 100%;
+  height: min(39dvh, 375px);
+  border-radius: 16px;
+  background: #060708;
+}
+#cueNow {
+  min-height: 3.4em;
+  font-size: 16px;
+  line-height: 1.5;
+  color: #e6f4d0;
+}
+#jointNow {
+  font-size: 13px;
+}
+#voiceStatus:empty {
+  display: none;
+}
+@media (max-width: 360px) {
+  .shortcuts button,
+  .journal .twoCoach button {
+    font-size: 13px;
+    padding: 6px 2px;
+  }
+  .shortcuts svg {
+    width: 16px;
+  }
+  .twoCoach {
+    gap: 6px;
+  }
+  .dayTabs button {
+    font-size: 12px;
+  }
+}
