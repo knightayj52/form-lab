@@ -64,8 +64,10 @@
 </main>
 <main class="wrap sub" id="growth" hidden>
 <div class="pageTitle"><div class="kicker">PROGRESS</div><h1>나의 성장</h1></div>
-<section class="box"><div class="between"><h2>최근 7일</h2><small id="period"></small></div><div id="totals"></div><div id="days"></div></section>
-<section class="box"><h2>운동별 변화</h2><div id="trends"></div></section>
+<section class="box"><div class="between"><h2>전체 운동 · 최근 7일</h2><small id="period"></small></div><div id="totals"></div><div id="days"></div></section>
+<section class="box"><div class="between"><h2>운동 성장 리포트</h2><button id="tryReport">예시 보기</button></div>
+<p id="exampleNotice" hidden>예시 리포트 · 모의 세트 3개입니다. 내 기록에는 저장되지 않습니다.</p>
+<div id="trends"></div></section>
 <button id="showHistory" class="wide" data-i="calendar">전체 기록 보기</button>
 </main>
 <main class="wrap sub" id="account" hidden>
@@ -95,7 +97,7 @@
 </section>
 <section class="box"><h2>앱 관리</h2>
 <button id="install" class="lineAction"><i data-i="home"></i><span>홈 화면에 설치</span><i data-i="arrow"></i></button>
-<button id="preferences" class="lineAction"><i data-i="settings"></i><span>설정 및 도움말</span><small>v0.14.0</small><i data-i="arrow"></i></button>
+<button id="preferences" class="lineAction"><i data-i="settings"></i><span>설정 및 도움말</span><small>v0.16.0</small><i data-i="arrow"></i></button>
 <details><summary>개인정보와 기록 관리</summary><p>로그인 후 이 브라우저에 계정별로 저장합니다. 새로 열면 다시 로그인하세요. 로그아웃해도 기기와 Drive의 기록은 삭제되지 않습니다. 기록을 지우려면 운동 기록에서 기기 사본을 삭제하고 Drive 설정의 앱 관리에서 숨겨진 앱 데이터를 별도로 삭제하세요. 직접 저장한 영상은 내 드라이브에서 관리하세요.</p><a class="green" href="https://myaccount.google.com/connections" target="_blank" rel="noopener">Google 계정에서 권한 관리 ↗</a></details>
 </section>
 </main>
@@ -145,7 +147,8 @@
 <section class="box" id="repBox"><div class="title"><h3>반복별 분석</h3><button id="add">＋ 추가</button></div>
 <div id="reps"></div><div id="steps"></div><div id="issues"></div></section>
 <section class="box" id="feedback"></section>
-<button class="wide" id="compare" data-i="compare">두 반복 비교</button>
+<button class="wide" id="compare" data-i="compare">한 영상에서 두 반복 비교</button>
+<button class="wide" id="pastCompare" data-i="compare"><span id="pastLabel">이전 영상과 비교</span></button>
 </aside></div>
 <details class="box"><summary>측정 기준과 단축키</summary><p id="explain"></p></details>
 <p class="note" id="warning"></p></main>

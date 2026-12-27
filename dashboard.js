@@ -1,9 +1,8 @@
 // © 2026 영쌤클래스 · 교육용으로 제작 · 무단 복제·재배포 금지
-import { esc, groupKey, historyGroups, trendHtml } from './views.js'
+import { esc } from './views.js'
 import { icon } from './draw.js'
 import { exampleFrame } from './examples.js'
-import { patterns } from './patterns.js'
-import { views, cameraOf, signals } from './profiles.js'
+import { views, cameraOf } from './profiles.js'
 
 const dayKey = d => [d.getFullYear(), d.getMonth(), d.getDate()].join('-')
 const short = d => d.getMonth() + 1 + '.' + d.getDate()
@@ -113,34 +112,8 @@ export function summaryCards(records, now = new Date()) {
       .join('')
   }
 }
-export function trends(records, selected = records[0]) {
-  const groups = historyGroups(records)
-  if (!groups.length)
-    return '<p>영상 분석을 마치면 반복 수와 움직임 범위 변화를 볼 수 있어요.</p><button class="wide" id="growthStart">첫 분석 시작</button>'
-  const key = groupKey(selected)
-  return (
-    '<select id="growthFilter" aria-label="성장 기록 선택">' +
-    groups
-      .map(
-        (s, i) =>
-          '<option value="' +
-          i +
-          '" ' +
-          (groupKey(s) === key ? 'selected' : '') +
-          '>' +
-          esc(
-            [s.title, patterns[s.pattern]?.label, signals[s.signal], views[cameraOf(s)]]
-              .filter(Boolean)
-              .join(' · ')
-          ) +
-          '</option>'
-      )
-      .join('') +
-    '</select>' +
-    trendHtml(records, selected)
-  )
-}
-// 예시에도 분석과 동일한 관절점으로 작은 동작 그림을 만든다.
+export { trends } from './growth.js'
+
 export function samples() {
   return [
     ['row', '당기기'],

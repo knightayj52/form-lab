@@ -831,6 +831,7 @@ test('service worker precaches every module, expires only previous app caches an
       'form-lab-shell-080a',
       'form-lab-shell-0100a',
       'form-lab-shell-0140a',
+      'form-lab-shell-0160a',
       'other-app'
     ],
     delete: k => deleted.push(k)
@@ -855,7 +856,8 @@ test('service worker precaches every module, expires only previous app caches an
     'form-lab-shell-071a',
     'form-lab-shell-072a',
     'form-lab-shell-080a',
-    'form-lab-shell-0100a'
+    'form-lab-shell-0100a',
+    'form-lab-shell-0140a'
   ])
   assert.ok(!urls.some(x => /\.mp4|\.json/.test(x)))
   for (const request of [
@@ -1474,4 +1476,160 @@ test('recorder closes the stream and animation on cancellation during a coaching
       if (v === undefined) delete globalThis[k]
       else globalThis[k] = v
   }
+})
+
+import { phaseTime, prepareSet, repChanges, movementBox } from '../sessionCompare.js'
+import { exampleSets, growthReport, change, observations, compatible, reportGroups } from '../growth.js'
+const date16 = new Date(2026, 11, 27, 0, 5)
+const demo16 = exampleSets(date16)
+const sets16 = demo16.map(s => s.summary)
+test('two unequal reps align at start, transition and return even with asymmetric timing', () => {
+  const a = { a: 1, c: 2, e: 5 },
+    b = { a: 10, c: 14, e: 16 }
+  assert.deepEqual(
+    [-1, 25, 50, 75, 105].map(t => phaseTime(a, t)),
+    [1, 1.5, 2, 3.5, 5]
+  )
+  assert.deepEqual(
+    [0, 25, 50, 75, 100].map(t => phaseTime(b, t)),
+    [10, 12, 14, 15, 16]
+  )
+})
+test('old squat and all 19 patterns reopen as comparable sets with valid rep durations', () => {
+  for (const r of [record, ...Object.keys(patterns).map(movement)]) {
+    const s = {
+      key: keyOf(r.id),
+      exercise: r.exercise || 'squat',
+      signal: r.signal || 'knee',
+      camera: r.camera,
+      reps: r.reps.length,
+      pattern: r.pattern,
+      focus: r.focus
+    }
+    const set = prepareSet({ record: r, summary: s }, s)
+    assert.equal(set.stats.length, 4)
+    assert.ok(
+      set.stats.every(m => m.total > 0 && m.range > 0),
+      r.pattern
+    )
+  }
+})
+test('restored set must match expected file, timestamp, count and camera', () => {
+  const item = demo16[0],
+    s = item.summary
+  for (const change of [
+    { key: 'unknown' },
+    { saved: 'old' },
+    { reps: 2 },
+    { camera: 'back' },
+    { signal: 'knee' }
+  ]) {
+    const summary = { ...s, ...change }
+    assert.throws(() => prepareSet({ ...item, summary }, change.saved ? s : summary))
+  }
+})
+test('high row arm mismatch, unknown arm, opposite direction and missing scale withhold comparisons', () => {
+  const a = { arm: '왼팔', total: 3, down: 1, up: 2, sign: 1, range: 50 }
+  for (const arm of ['오른팔', '양팔', '미확인'])
+    assert.match(repChanges(a, { ...a, arm }, 'pull')[0], /같은 팔/)
+  assert.match(repChanges(a, { ...a, sign: -1 }, 'pull')[0], /방향/)
+  assert.match(repChanges(a, { ...a, range: null }, 'pull').at(-1), /보류/)
+  assert.match(repChanges(a, { ...a, range: 62 }, 'pull').at(-1), /\+12%p/)
+  assert.equal(repChanges(a, a, 'manual').length, 1)
+})
+test('automatic framing considers the entire set and ignores invisible outliers', () => {
+  const crop = movementBox(
+    [{ p: { 11: point(30, 25), 12: point(959, 530, 0) } }, { p: { 11: point(90, 105) } }],
+    id
+  )
+  assert.equal(crop.x, 60)
+  assert.ok(crop.width > 60 && crop.width < 100)
+  assert.equal(movementBox([{ p: {} }], id), null)
+})
+test('growth examples are three separate synthetic records computed with real analysis', () => {
+  assert.equal(new Set(sets16.map(s => s.key)).size, 3)
+  assert.ok(
+    demo16.every(item => item.record.id.size === 0 && prepareSet(item, item.summary).stats.length === 4)
+  )
+  assert.ok(sets16[0].avgRom > sets16[2].avgRom)
+  assert.equal(reportGroups(sets16).length, 1)
+})
+test('rolling report counts local calendar days once and compares the preceding window across a year', () => {
+  const now = new Date(2027, 0, 2, 0, 2)
+  const entries = [-14, -13, -7, -6, -1, 0, 0, 1].map((n, i) => ({
+    ...sets16[0],
+    when: new Date(2027, 0, 2 + n, 0, 0).getTime(),
+    key: String(i)
+  }))
+  const r = growthReport(entries, entries[0], 7, now)
+  assert.deepEqual(r.activity, { days: 3, sets: 4, reps: 16 })
+  assert.deepEqual(r.prior, { days: 2, sets: 2, reps: 8 })
+  assert.equal(growthReport(entries, entries[0], 30, now).list.length, 7)
+  assert.equal(growthReport(entries, entries[0], 90, now).prior.sets, 0)
+})
+test('only same exercise, signal, view, unit, pattern and focus participate, ordered by file date', () => {
+  const s = sets16[0]
+  const extra = [
+    { title: '새 운동' },
+    { exercise: 'row' },
+    { signal: 'knee' },
+    { camera: 'front' },
+    { unit: '%' },
+    { pattern: 'press' },
+    { focus: 'none' },
+    { reps: 0 }
+  ].map(x => ({ ...s, ...x }))
+  assert.deepEqual(compatible([...sets16, ...extra], s), sets16.slice().reverse())
+  const first = { ...s, saved: '2025-01-01' }
+  assert.equal(compatible([s, first], s)[0], first)
+})
+test('no fictitious improvement or comparison controls with zero or one usable set', () => {
+  const s = sets16[0]
+  assert.equal(growthReport([s], s).changes.length, 0)
+  assert.doesNotMatch(trends([s]), /growthCompare/)
+  assert.doesNotMatch(trends([{ ...s, reps: 0 }]), /reportSave|growthCompare/)
+  assert.match(trends(sets16), /growthCompare/)
+})
+test('displayed endpoints, rounded change, missing data and mismatched measured sides agree', () => {
+  assert.equal(change(104.805, 104.851, '°'), '104.8° → 104.9° (+0.1°)')
+  assert.equal(change(null, 0, '°'), '측정 보류')
+  const report = growthReport([{ ...sets16[2], measuredSide: 1 }, sets16[0]], sets16[0])
+  assert.match(report.changes.at(-1), /보류/)
+  assert.equal(report.chart[0].avgRom, null)
+  assert.match(repChanges({ base: 1 }, { base: 0 }, 'elbow').at(-1), /보류/)
+})
+test('counts repeated warnings once per set, does not infer success from unavailable findings', () => {
+  const warning = { title: '몸통', text: '확인', level: 'warn' }
+  const s = { ...sets16[0], findings: [warning, warning] }
+  assert.match(observations([s, s]).join(' '), /2세트 중 2세트/)
+  assert.match(
+    observations([s, { ...s, findings: [], counts: { good: 0, warn: 0, info: 1 } }]).join(' '),
+    /보류/
+  )
+})
+test('text report omits source filename and coordinates and markup escapes the title and feedback', () => {
+  const s = {
+    ...sets16[0],
+    title: '<script>',
+    name: 'private.mp4',
+    findings: [{ level: 'warn', title: '<i>', text: '<b>' }]
+  }
+  const html = trends([s])
+  assert.match(html, /&lt;script&gt;/)
+  assert.match(html, /&lt;i&gt;.*&lt;b&gt;/)
+  assert.doesNotMatch(growthReport([s], s).text, /private.mp4|frames|progress-example/)
+})
+test('Drive keeps measured side when available and accepts older summaries without it', () => {
+  const data = envelope10()
+  assert.equal(unpack(data, owner10).summary.measuredSide, undefined)
+  data.summary.measuredSide = 0
+  assert.equal(unpack(data, owner10).summary.measuredSide, 0)
+  data.summary.measuredSide = 5
+  assert.equal(unpack(data, owner10).summary.measuredSide, undefined)
+})
+test('feedback transitions require the same title and an actual positive or warning judgement', () => {
+  const s = level => ({ ...sets16[0], findings: [{ title: '복귀', level, text: '연습' }] })
+  assert.match(observations([s('warn'), s('good')]).join(' '), /좋아요로 바뀐 항목 · 복귀/)
+  assert.match(observations([s('good'), s('warn')]).join(' '), /고칠 점으로 바뀐 항목 · 복귀/)
+  assert.doesNotMatch(observations([s('warn'), s('info')]).join(' '), /바뀐 항목/)
 })

@@ -109,6 +109,7 @@ export function unpack(item, owner) {
       reps: s.reps,
       avgRom: s.avgRom,
       avgTotal: s.avgTotal,
+      ...([0, 1].includes(s.measuredSide) ? { measuredSide: s.measuredSide } : {}),
       unit: s.unit,
       findings: s.findings,
       counts: s.counts,

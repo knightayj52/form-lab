@@ -232,7 +232,9 @@ export function historyHtml(sessions) {
               .join('') +
             '</ul>'
           : '<p>판정한 항목이 없습니다.</p>') +
-        '<div class="row"><button data-backup="' +
+        '<button class="wide" data-vs="' +
+        esc(s.key) +
+        '">다른 영상과 비교</button><div class="row"><button data-backup="' +
         esc(s.key) +
         '">이 기록 내보내기</button><button data-del="' +
         esc(s.key) +

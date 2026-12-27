@@ -2291,3 +2291,167 @@ nav button,
 .sceneLinks .reference {
   color: var(--lime);
 }
+
+/* 성장 리포트와 두 기록 비교 */
+.reportTabs,
+.pairGrid,
+.pairControls,
+.reportStats {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.reportTabs {
+  margin: 0 0 10px;
+}
+.reportTabs button,
+.pairControls button,
+.pairSide button {
+  padding: 6px 2px;
+  min-height: 44px;
+}
+.reportTabs button[aria-pressed='true'] {
+  background: #273418;
+  color: var(--lime);
+  border-color: #87b928;
+}
+#tryReport {
+  color: var(--lime);
+  font-size: 13px;
+}
+#exampleNotice,
+.reportNotes,
+#trends,
+.pair {
+  overflow-wrap: anywhere;
+}
+#exampleNotice {
+  font-size: 14px;
+  color: var(--lime);
+  margin: 14px 0 0;
+}
+.reportStats {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 14px 0 8px;
+}
+.reportStats div,
+.reportChange,
+.reportNotes {
+  border-radius: 14px;
+  background: #0e1012;
+  padding: 14px;
+}
+.reportStats div {
+  text-align: center;
+  padding: 12px 2px;
+}
+.reportStats strong {
+  display: block;
+  font-size: clamp(18px, 5vw, 26px);
+  font-variant-numeric: tabular-nums;
+}
+.reportStats div:last-child strong,
+.pairSide:last-child strong,
+.reportNotes h3 {
+  color: var(--lime);
+}
+.reportChange,
+.reportNotes {
+  margin: 14px 0;
+}
+.reportChange p,
+.reportNotes p {
+  margin: 6px 0 0;
+  color: #e5e9ee;
+  line-height: 1.6;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.reportNotes h3,
+.reportChange h3 {
+  font-size: 15px;
+}
+#reportSave,
+#pastCompare {
+  margin-top: 14px;
+}
+#modal.past {
+  width: min(100%, 780px);
+}
+.pairGrid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 12px 0;
+}
+.pairSide {
+  display: grid;
+  gap: 6px;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+}
+.pairSide strong {
+  color: #9cd3ff;
+}
+.pairSide select {
+  width: 100%;
+  font-size: 13px;
+  min-width: 0;
+  padding: 6px;
+  text-overflow: ellipsis;
+}
+.pairSide canvas {
+  width: 100%;
+  height: clamp(152px, 27dvh, 350px);
+  background: #060708;
+  border-radius: 10px;
+}
+.pairSide small {
+  font-size: 12px;
+  line-height: 1.5;
+}
+.pairSide .stamp {
+  font-variant-numeric: tabular-nums;
+}
+.pair input[type='range'] {
+  width: 100%;
+  accent-color: var(--lime);
+  margin: 0;
+  height: 34px;
+}
+.pairControls {
+  grid-template-columns: 1fr 1fr 1fr 1.7fr;
+  gap: 5px;
+  margin: 0 0 8px;
+}
+.pairControls button {
+  font-size: 13px;
+}
+#pairStatus {
+  display: block;
+}
+@media (max-width: 370px) {
+  #growth .between h2 {
+    font-size: 16px;
+  }
+  #growth .between button {
+    padding: 6px;
+  }
+  .reportChange,
+  .reportNotes {
+    padding: 10px;
+  }
+  .reportStats small {
+    font-size: 12px;
+  }
+}
+.pairFit {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  gap: 8px;
+  font-size: 13px;
+}
+.pairFit input {
+  accent-color: var(--lime);
+  width: 18px;
+  height: 18px;
+}

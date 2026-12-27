@@ -11,6 +11,8 @@ import { coach } from './coach.js'
 import { guideHtml, findingsHtml, historyGroups, historyPanel, groupKey, trendText, esc } from './views.js'
 import { keyOf, createSaver, guest } from './store.js'
 import { summaryCards, samples, trends } from './dashboard.js'
+import { compareSessions } from './sessionCompare.js'
+import { compatible, reportGroups, reportKey, growthReport, exampleSets } from './growth.js'
 import { setupAccount } from './account.js'
 let db = guest,
   sourceFile = null,
@@ -72,7 +74,7 @@ click('settings', () => {
       $('explain').textContent +
       '</p><p>' +
       note +
-      '</p><small>FORM LAB v0.14.0 · 분석은 이 기기에서 진행됩니다. 마이에서 Google Drive 백업을 선택할 수 있습니다.<br>© 2026 영쌤클래스 · 교육용으로 제작 · 무단 복제·재배포 금지</small>'
+      '</p><small>FORM LAB v0.16.0 · 분석은 이 기기에서 진행됩니다. 마이에서 Google Drive 백업을 선택할 수 있습니다.<br>© 2026 영쌤클래스 · 교육용으로 제작 · 무단 복제·재배포 금지</small>'
   )
   $('fps').onchange = e => {
     fps = clamp(+e.target.value || 25, 1, 240)
@@ -539,12 +541,82 @@ function view(name) {
 }
 function dashboard() {
   for (const [id, content] of Object.entries(summaryCards(sessions))) html(id, content)
-  html('trends', trends(sessions))
+  showReport()
 }
-$('trends').onchange = e => html('trends', trends(sessions, historyGroups(sessions)[+e.target.value]))
+let reportSelection = null,
+  reportDays = 0,
+  examples = null,
+  visibleReport = null
+const reportRecords = () => (examples ? examples.map(item => item.summary) : sessions)
+function showReport() {
+  const list = reportRecords()
+  const selected = list.find(s => reportKey(s) === reportSelection) || list.find(s => s.reps) || list[0]
+  reportSelection = selected ? reportKey(selected) : null
+  visibleReport = selected ? growthReport(list, selected, reportDays) : null
+  $('tryReport').textContent = examples ? '내 기록' : '예시 보기'
+  $('exampleNotice').hidden = !examples
+  html('trends', trends(list, selected, reportDays, visibleReport))
+}
+click('tryReport', () => {
+  examples = examples ? null : exampleSets()
+  reportSelection = null
+  reportDays = 0
+  showReport()
+})
+function showPair(list, selected, live = null, demos = null) {
+  const storage = db
+  compareSessions({
+    list,
+    open,
+    modal,
+    selected,
+    demo: !!demos,
+    active: !demos && sourceFile && state ? { key: keyOf(state.id), file: sourceFile } : null,
+    snapshot: key =>
+      demos
+        ? demos.find(s => s.summary.key === key)
+        : live?.summary.key === key
+          ? live
+          : storage.snapshot(key)
+  })
+}
+$('trends').onchange = e => {
+  if (e.target.id !== 'growthFilter') return
+  reportSelection = reportKey(reportGroups(reportRecords())[+e.target.value])
+  showReport()
+}
 $('trends').onclick = e => {
-  if (e.target.id === 'growthStart') view('newSet')
+  const b = e.target.closest('button')
+  if (!b) return
+  if (b.id === 'growthStart') view('newSet')
+  if (b.dataset.days != null) {
+    reportDays = +b.dataset.days
+    showReport()
+  }
+  if (b.id === 'growthCompare') showPair(visibleReport.list, null, null, examples)
+  if (b.id === 'reportSave') {
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(
+      new Blob([(examples ? '모의 세트 예시\n' : '') + visibleReport.text], {
+        type: 'text/plain;charset=utf-8'
+      })
+    )
+    a.download = 'FORM-LAB-' + (examples ? 'example-' : '') + 'growth-' + Date.now() + '.txt'
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(a.href), 30000)
+  }
 }
+click('pastCompare', () => {
+  if (!v) {
+    const sets = exampleSets()
+    showPair(sets.map(s => s.summary).reverse(), null, null, sets)
+    return
+  }
+  if (!stats.length) return toast('먼저 영상을 분석하고 반복 구간을 확인해 주세요.')
+  const summary = summaryOf()
+  const list = compatible([...sessions.filter(s => s.key !== summary.key), summary], summary)
+  showPair(list, summary.key, { summary, record: recordOf() })
+})
 $('recentList').onclick = e => {
   const btn = e.target.closest('button')
   if (!btn) return
@@ -1421,6 +1493,7 @@ function refresh(save = true) {
   $('issues')
     .querySelectorAll('button')
     .forEach((b, i) => (b.onclick = () => jump(issues[i].t)))
+  put('pastLabel', v ? '이전 영상과 비교' : '다른 세트 비교 체험 · 당기기 예시')
   const current = summaryOf()
   const trend = trendText(
     v &&
@@ -1550,6 +1623,10 @@ function summaryOf() {
     unit: unit(key) === 'px' ? '%' : '°',
     reps: stats.length,
     avgTotal: mean('total'),
+    ...(!['frontSquat', 'highrow'].includes(state.exercise) &&
+    !['handGap', 'legGap', 'cross', 'manual'].includes(key)
+      ? { measuredSide: base }
+      : {}),
     avgRom: unit(key) === 'px' ? relativeWidth(mean('rom'), scale) : mean('rom'),
     counts: report.counts,
     findings: report.findings.map(({ level, title, text }) => ({ level, title, text })),
@@ -1636,6 +1713,12 @@ const cloud = setupAccount({
     stats = []
     history = []
     sessions = []
+    examples = visibleReport = reportSelection = null
+    reportDays = 0
+    scenes = []
+    html('sceneLinks', '')
+    put('cueText', '')
+    dashboard()
     issues = []
     report = { findings: [], counts: { good: 0, warn: 0, info: 0 }, note: '' }
     for (const k of [
@@ -1751,6 +1834,12 @@ async function record(recent) {
     html('historyPanel', historyPanel(sessions, filter))
   }
   panel.onclick = async e => {
+    const vs = e.target.closest('[data-vs]')
+    if (vs) {
+      const s = sessions.find(item => item.key === vs.dataset.vs)
+      if (s) showPair(s.reps ? compatible(sessions, s) : [], s.key)
+      return
+    }
     const backup = e.target.closest('[data-backup]')
     if (backup) {
       backup.disabled = true

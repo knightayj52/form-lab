@@ -272,13 +272,13 @@ export function render(canvas, source, frame, frames, opt) {
     canvas.height = H
   }
   const g = canvas.getContext('2d'),
-    w = source?.videoWidth || 960,
-    h = source?.videoHeight || 540,
+    w = source?.videoWidth || opt.dimensions?.width || 960,
+    h = source?.videoHeight || opt.dimensions?.height || 540,
     p = frame?.p || {},
     s = opt.side
   const fit = Math.min(W / w, H / h),
-    z = fit * (opt.zoom ? 1.85 : 1),
-    focus = p[23 + s] || opt.anchor || { x: w / 2, y: h / 2 }
+    z = opt.crop ? Math.min(3 * fit, W / opt.crop.width, H / opt.crop.height) : fit * (opt.zoom ? 1.85 : 1),
+    focus = opt.crop || p[23 + s] || opt.anchor || { x: w / 2, y: h / 2 }
   const offset = (a, b, x) => (a >= b * z ? (a - b * z) / 2 : clamp(a / 2 - x * z, a - b * z, 0))
   const dx = offset(W, w, focus.x),
     dy = offset(H, h, focus.y)
@@ -294,7 +294,7 @@ export function render(canvas, source, frame, frames, opt) {
   if (source) {
     if (source.readyState >= 2) g.drawImage(source, 0, 0, w, h)
   } else if (opt.example) mannequin(g, exampleFrame(frame?.t || 0, opt.example).p, opt.example)
-  else mannequin(g, demoFrame(frame?.t || 0, opt.exercise).p, opt.exercise)
+  else if (!opt.pointsOnly) mannequin(g, demoFrame(frame?.t || 0, opt.exercise).p, opt.exercise)
   const u = (opt.scale || 2) / z,
     front = opt.exercise === 'frontSquat',
     upper =
