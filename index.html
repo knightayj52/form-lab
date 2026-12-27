@@ -95,7 +95,7 @@
 </section>
 <section class="box"><h2>앱 관리</h2>
 <button id="install" class="lineAction"><i data-i="home"></i><span>홈 화면에 설치</span><i data-i="arrow"></i></button>
-<button id="preferences" class="lineAction"><i data-i="settings"></i><span>설정 및 도움말</span><small>v0.10.0</small><i data-i="arrow"></i></button>
+<button id="preferences" class="lineAction"><i data-i="settings"></i><span>설정 및 도움말</span><small>v0.14.0</small><i data-i="arrow"></i></button>
 <details><summary>개인정보와 기록 관리</summary><p>로그인 후 이 브라우저에 계정별로 저장합니다. 새로 열면 다시 로그인하세요. 로그아웃해도 기기와 Drive의 기록은 삭제되지 않습니다. 기록을 지우려면 운동 기록에서 기기 사본을 삭제하고 Drive 설정의 앱 관리에서 숨겨진 앱 데이터를 별도로 삭제하세요. 직접 저장한 영상은 내 드라이브에서 관리하세요.</p><a class="green" href="https://myaccount.google.com/connections" target="_blank" rel="noopener">Google 계정에서 권한 관리 ↗</a></details>
 </section>
 </main>
@@ -122,7 +122,14 @@
 <div class="controls"><div id="bands"></div><input type="range" id="scrub" min="0" max="1" step="any" value="0" aria-label="영상 탐색">
 <div class="row"><button class="icon" id="prev" data-i="prev" aria-label="이전 프레임"></button><button class="icon cta" id="play" data-i="play" aria-label="재생"></button><button class="icon" id="next" data-i="next" aria-label="다음 프레임"></button>
 <output id="clock"></output><select id="rate" aria-label="재생 속도"><option value="0.1">0.1×</option><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option selected value="1">1×</option><option value="2">2×</option></select><button id="loop" class="icon" data-i="loop" aria-label="구간 반복"></button><button class="icon" id="full" data-i="full" aria-label="전체 화면"></button></div></div></section>
+<section id="scenePanel" hidden>
+<div class="title"><h3>코칭 장면</h3><label><input type="checkbox" id="coaching" checked> 궤적과 교정 표시</label></div>
+<div id="sceneLinks" class="sceneLinks"></div>
+<div id="cueText"></div>
+</section>
 <div class="angles" id="angles"></div>
+<div id="filmTools" hidden><label>저장 방식 <select id="filmStyle"><option value="coach">자동 코칭 영상</option><option value="basic">기본 분석 영상</option></select></label>
+<small id="filmHint"></small></div>
 <button class="wide" id="movie" data-i="save" hidden>분석 영상 저장</button><button id="cloudOriginal" class="wide" data-i="cloud" hidden>원본 영상 Drive에 저장</button><section id="setup" class="box"><div class="title"><h3>분석 구간</h3><small id="accuracy"></small></div>
 <div class="row" id="range"><label>시작 <input type="number" min="0" step=".01" id="lo"> 초</label><button id="setLo">현재로</button><label>끝 <input type="number" min="0" step=".01" id="hi"> 초</label><button id="setHi">현재로</button></div>
 <p id="anchorText">여러 명이면 시작 장면에서 운동자의 몸통을 눌러 주세요.</p>

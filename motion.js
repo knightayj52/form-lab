@@ -1,6 +1,7 @@
 // © 2026 영쌤클래스 · 교육용으로 제작 · 무단 복제·재배포 금지
 import { angle, good, measure, avg, distance } from './engine.js'
 
+import { choicesFor, patterns } from './patterns.js'
 import { profiles, signals } from './profiles.js'
 export const unit = k =>
   ['pull', 'wristX', 'wristY', 'y', 'footY', 'footX', 'chest', 'handGap', 'legGap', 'cross'].includes(k)
@@ -49,8 +50,20 @@ export function describe(state) {
       a.slice(1).map((v, i) => Math.abs(v - a[i])),
       0.5
     )
+    if (amplitude <= 0) return 0
+    // 큰 화면 이동 하나보다 여러 번 출발점으로 복귀하는 신호를 우선한다.
+    const repeated =
+      signal === 'auto'
+        ? cycles(
+            both.map(pair => pair[s]),
+            k,
+            0,
+            state.id.height
+          ).reps.length
+        : 0
+    const weight = repeated >= 2 ? 1 : repeated ? 0.6 : 0.12
     const scale = unit(k) === '°' ? 100 : state.id.height * 0.28
-    return (amplitude / (scale + noise * 5)) * (a.length / frames.length)
+    return weight * (amplitude / (scale + noise * 5)) * (a.length / frames.length)
   }
   let key = signal
   let base = side
@@ -69,6 +82,17 @@ export function describe(state) {
           best = score
         }
       }
+  }
+  if (signal === 'auto' && frames.length >= 5) {
+    const sideRows = both.map(pair => pair[base])
+    const matches = choicesFor(key, sideRows, torsoScale(frames))
+    const preferred = patterns[matches[0]]?.signal
+    // 예: 몸을 숙이면서 손이 크게 움직여도 고관절로 같은 반복을 찾으면 고관절을 쓴다.
+    if (preferred && preferred !== key) {
+      const n = cycles(sideRows, key, 0, state.id.height).reps.length
+      const alt = cycles(sideRows, preferred, 0, state.id.height, matches[0]).reps.length
+      if (alt >= 2 && (!n || alt === n)) key = preferred
+    }
   }
   if (high) {
     key = 'pull'
@@ -93,11 +117,38 @@ export function cycles(rows, key, direction, height, pattern = '') {
   if (key === 'manual' || !rows.length) return { reps, issues }
   const high = key === 'pull'
   const valid = rows.filter(r => Number.isFinite(r[key]))
-  const values = valid.map(r => r[key])
-  const low = q(values, 0.07),
-    top = q(values, 0.93),
-    width = top - low
-  if (values.length < 5 || width < (unit(key) === '°' ? 14 : height * (pattern === 'calf' ? 0.018 : 0.055)))
+  // 한 표본에서만 튀고 바로 돌아오는 관절 오인식은 경계 검출에서만 제거한다.
+  const values = valid.map((r, i) => {
+    const left = valid[i - 1],
+      right = valid[i + 1],
+      value = r[key]
+    if (!left || !right || right.t - left.t > 0.4) return value
+    const a = left[key],
+      b = right[key]
+    const jump = Math.min(Math.abs(value - a), Math.abs(value - b))
+    if (
+      (value - a) * (value - b) > 0 &&
+      jump > Math.max(4 * Math.abs(a - b), unit(key) === '°' ? 20 : height * 0.065)
+    )
+      return (a + b) / 2
+    return value
+  })
+  let low = q(values, 0.07),
+    top = q(values, 0.93)
+  const minimum = unit(key) === '°' ? 14 : height * (pattern === 'calf' || key === 'footY' ? 0.018 : 0.055)
+  // 긴 준비 시간 뒤 짧은 한 회. 연속해서 관찰한 끝점만 사용한다.
+  if (values.length >= 30 && top - low < minimum) {
+    const sustained = []
+    for (let i = 1; i + 1 < values.length; i++) {
+      if (valid[i + 1].t - valid[i - 1].t <= 0.4) sustained.push(q(values.slice(i - 1, i + 2), 0.5))
+    }
+    if (sustained.length) {
+      low = Math.min(low, ...sustained)
+      top = Math.max(top, ...sustained)
+    }
+  }
+  const width = top - low
+  if (values.length < 5 || width < minimum)
     return {
       reps,
       issues: [
@@ -106,8 +157,8 @@ export function cycles(rows, key, direction, height, pattern = '') {
     }
   const sign = high ? 1 : direction || ((q(values.slice(0, 3), 0.5) - low) / width < 0.5 ? 1 : -1)
   const data = valid.map((r, i) => {
-    const range = valid.slice(Math.max(i - 1, 0), i + 2).filter(x => Math.abs(x.t - r.t) < 0.2)
-    const v = avg(range.map(x => x[key]))
+    const around = [i - 1, i, i + 1].filter(j => valid[j] && Math.abs(valid[j].t - r.t) < 0.2)
+    const v = avg(around.map(j => values[j]))
     return { ...r, z: sign > 0 ? (v - low) / width : (top - v) / width }
   })
   let foot = null,
@@ -151,11 +202,12 @@ export function cycles(rows, key, direction, height, pattern = '') {
     let end = data[index]
     while (index + 1 < data.length && data[index + 1].t <= limit && data[index + 1].t <= r.e + 0.65) {
       const point = data[++index]
+      if (point.t - data[index - 1].t > 0.55) break
       if (point.z < end.z) end = point
     }
     r.e = end.t
   }
-  return { reps, issues, sign }
+  return { reps, issues, sign, coverage: valid.length / rows.length }
 }
 export function armOf(rows, r) {
   const range = rows.filter(x => x.t >= r.a && x.t <= r.e)

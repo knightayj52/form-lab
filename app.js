@@ -6,6 +6,7 @@ import { detect, metrics } from './squat.js'
 import { openComparison } from './compare.js'
 import { timings, analyze, identity } from './media.js'
 import { icon, fmt, demoFrame, render, chart } from './draw.js'
+import { makeScenes, highlights, cueAt, recap } from './scenes.js'
 import { coach } from './coach.js'
 import { guideHtml, findingsHtml, historyGroups, historyPanel, groupKey, trendText, esc } from './views.js'
 import { keyOf, createSaver, guest } from './store.js'
@@ -71,7 +72,7 @@ click('settings', () => {
       $('explain').textContent +
       '</p><p>' +
       note +
-      '</p><small>FORM LAB v0.10.0 · 분석은 이 기기에서 진행됩니다. 마이에서 Google Drive 백업을 선택할 수 있습니다.<br>© 2026 영쌤클래스 · 교육용으로 제작 · 무단 복제·재배포 금지</small>'
+      '</p><small>FORM LAB v0.14.0 · 분석은 이 기기에서 진행됩니다. 마이에서 Google Drive 백업을 선택할 수 있습니다.<br>© 2026 영쌤클래스 · 교육용으로 제작 · 무단 복제·재배포 금지</small>'
   )
   $('fps').onchange = e => {
     fps = clamp(+e.target.value || 25, 1, 240)
@@ -124,7 +125,9 @@ let scale = null,
 const front = () => state?.exercise === 'frontSquat'
 const squat = () => state?.exercise === 'squat',
   high = () => state?.exercise === 'highrow'
-let firstSign = 0
+let firstSign = 0,
+  scenes = [],
+  preferred = null
 const typed = () => patternOf(state)
 function phaseNames() {
   const p = typed()
@@ -804,9 +807,14 @@ document.addEventListener('keydown', e => {
   }
 })
 function options() {
-  const { side } = active(clock.time)
+  const { side, r } = active(clock.time)
+  const coaching = $('coaching').checked && !busy && !mode && overlay
+  const scene = coaching ? cueAt(scenes, clock.time, preferred) : null
   return {
-    side,
+    side: scene?.side ?? side,
+    coaching,
+    scene,
+    rep: scene ? stats[scene.i] : r,
     exercise: state.exercise,
     example: state.example,
     key,
@@ -823,9 +831,27 @@ function draw() {
   if (!state || $('work').hidden) return
   const f = preview || current(),
     near = f && Math.abs(f.t - clock.time) < 0.135 ? f : null
-  inverse = render($('view'), v, near, state.frames, options())
+  const opt = options()
+  inverse = render($('view'), v, near, state.frames, opt)
+  if (!$('scenePanel').hidden) {
+    const card = opt.scene
+    const caption = !opt.coaching
+      ? '장면을 선택하면 코칭 표시가 켜집니다.'
+      : card
+        ? card.title + ' · ' + card.detail + ' ' + card.tip
+        : scenes.length
+          ? '장면을 누르면 해당 시점과 연습 방법을 볼 수 있어요.'
+          : recap(state, scenes).text
+    if ($('cueText').textContent !== caption) put('cueText', caption)
+    const selectedScene = $('sceneLinks').children[scenes.indexOf(card)]
+    const previous = $('sceneLinks').querySelector('.selected')
+    if (previous !== selectedScene) {
+      previous?.classList.remove('selected')
+      selectedScene?.classList.add('selected')
+    }
+  }
   const { side, phase: stage } = active(clock.time)
-  const m = near ? motionRow(near, side) : {}
+  const m = near ? motionRow(near, opt.side) : {}
   const lower = squat() || (typed() && ['knee', 'hip', 'legGap', 'footY'].includes(key))
   const items = lower ? ['무릎', '고관절', '발목', '몸통 기울기'] : ['팔꿈치', '어깨', '무릎', '몸통 기울기']
   if (front()) {
@@ -866,7 +892,16 @@ function draw() {
         : stage || (!v ? '예시 체험' : '')
   )
   if (rows.length && !busy)
-    chart($('plot'), rows, $('metric').value, clock.time, state.lo, state.hi, state.reps)
+    chart(
+      $('plot'),
+      rows,
+      $('metric').value,
+      clock.time,
+      state.lo,
+      state.hi,
+      state.reps,
+      opt.coaching ? scenes : []
+    )
 }
 new ResizeObserver(() => draw()).observe($('view'))
 $('metric').onchange = draw
@@ -1241,6 +1276,32 @@ function coaching(i, j) {
     '입니다. 다음 세트에서는 두 최저점의 깊이가 의도한 범위에 들어오는지 확인하세요.'
   )
 }
+function filmHint() {
+  const n = highlights(scenes).length
+  put(
+    'filmHint',
+    ($('filmStyle').value === 'coach'
+      ? (n ? '핵심 ' + n + '장면을 잠시 멈추고 설명합니다. ' : '') + '마지막에 세트 요약을 넣습니다. '
+      : '관절과 운동 단계를 표시합니다. ') + '무음 · 화면을 열어 두세요.'
+  )
+}
+$('filmStyle').onchange = filmHint
+$('coaching').onchange = () => {
+  if ($('coaching').checked) overlay = true
+  draw()
+}
+$('sceneLinks').onclick = e => {
+  const b = e.target.closest('[data-scene]')
+  if (!b) return
+  preferred = scenes[b.dataset.scene]
+  selected = preferred.i
+  const r = stats[selected]
+  clock.segment = [r.a, r.e]
+  overlay = $('coaching').checked = true
+  list()
+  jump(preferred.t, true)
+  $('player').scrollIntoView({ block: 'start' })
+}
 function refresh(save = true) {
   const { frames, reps, side } = state
   const previousKey = key
@@ -1281,7 +1342,30 @@ function refresh(save = true) {
   )
   $('recalc').hidden = key === 'manual'
   $('config').hidden = !v && !state.example
-  $('movie').hidden = !v || !frames.length
+  preferred = null
+  scenes = makeScenes(state, report, key)
+  $('scenePanel').hidden = !stats.length
+  html(
+    'sceneLinks',
+    scenes
+      .map(
+        (x, i) =>
+          '<button data-scene="' +
+          i +
+          '" class="' +
+          (x.held ? 'held' : x.reference ? 'reference' : '') +
+          '">' +
+          (x.i + 1) +
+          '회 · ' +
+          esc(x.title) +
+          '<small>' +
+          secs(x.t) +
+          '</small></button>'
+      )
+      .join('')
+  )
+  $('movie').hidden = $('filmTools').hidden = !frames.length
+  filmHint()
   $('side').value = base
   $('tools').hidden = $('plotBox').hidden = $('compare').hidden = $('add').hidden = !rows.length
   $('compare').disabled = stats.length < 2
@@ -1371,6 +1455,8 @@ function refresh(save = true) {
     .forEach(button => {
       button.onclick = () => {
         const finding = report.findings[+button.dataset.f]
+        preferred = scenes.find(x => x.index === +button.dataset.f)
+        if (preferred) overlay = $('coaching').checked = true
         const i =
           finding.target ??
           finding.reps[0] ??
@@ -1744,7 +1830,7 @@ $('json').onchange = async e => {
 if ('serviceWorker' in navigator && location.protocol === 'https:')
   navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {})
 click('movie', async () => {
-  if (!v || busy || !state.frames.length) return
+  if (busy || !state?.frames.length) return
   pause()
   const prev = clock.time,
     dialog = $('progress'),
@@ -1763,18 +1849,30 @@ click('movie', async () => {
     ctl.abort()
   }
   try {
-    const { blob, ext } = await recordVideo(v, state, options(), active, ctl.signal, report)
+    const coaching = $('filmStyle').value === 'coach'
+    const plan = {
+      ...options(),
+      coaching,
+      scene: null,
+      scenes: highlights(scenes),
+      summary: recap(state, scenes),
+      title: getTitle(),
+      demo: !v
+    }
+    const { blob, ext } = await recordVideo(v, state, plan, active, ctl.signal, report)
     const link = URL.createObjectURL(blob)
     dialog.close()
     open(
       '분석 영상 준비 완료',
-      '<p>관절과 단계가 표시된 무음 ' +
+      '<p>' +
+        (coaching ? '코칭 자막과 세트 요약을 담은' : '관절과 단계를 표시한') +
+        ' 무음 ' +
         ext.toUpperCase() +
         ' 영상입니다. ' +
         note +
         '</p><a class="green" id="downloadMovie">영상 내려받기</a>'
     )
-    if (cloud.canVideo()) {
+    if (v && cloud.canVideo()) {
       const send = document.createElement('button')
       send.textContent = '분석 영상 Drive에 저장'
       send.className = 'wide'
@@ -1789,13 +1887,14 @@ click('movie', async () => {
       const msg = document.createElement('p')
       msg.id = 'movieStatus'
       $('body').append(send, msg)
-    } else
+    } else if (v)
       $('body').insertAdjacentHTML(
         'beforeend',
         '<p>Drive에도 저장하려면 마이에서 영상 저장을 연결한 뒤 분석 영상을 만드세요.</p>'
       )
     $('downloadMovie').href = link
-    $('downloadMovie').download = 'FORM-LAB-' + state.exercise + '.' + ext
+    $('downloadMovie').download =
+      'FORM-LAB-' + (v ? '' : 'DEMO-') + (coaching ? 'COACH-' : '') + state.exercise + '.' + ext
     modal.addEventListener('close', () => URL.revokeObjectURL(link), { once: true })
   } catch (e) {
     toast(ctl.signal.aborted ? '영상 저장을 취소했습니다.' : e.message)

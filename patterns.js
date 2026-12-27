@@ -320,18 +320,38 @@ export function choicesFor(key, rows = [], torso = 0) {
       pelvis = relative('y')
     const matches = []
     if (relative('legGap') > 0.28) matches.push('outward', 'inward')
-    if (knee > 25 && pelvis > 0.2) matches.push('squat')
+    if (relative('cross') > 0.55 && knee < 20 && arm > 25 && elbow < 20 && vertical < 0.18)
+      matches.push('turn')
+    if (knee > 25 && pelvis > 0.2 && knee > hip * 0.7) matches.push('squat')
     if (hip > 28 && lean > 14) matches.push(...(pelvis > 0.3 ? ['bridge', 'hinge'] : ['hinge', 'bridge']))
     if (knee > 22 && pelvis < 0.22) matches.push('kneeExt', 'legCurl')
     if (relative('footY') > 0.08 && pelvis > 0.08 && knee < 20) matches.push('calf')
     if (relative('handGap') > 0.4 && vertical < 0.65) matches.push('fly', 'open')
     if (lean > 12 && knee < 25) matches.push('sidebend')
     if (elbow > 22 && arm < Math.max(20, elbow * 0.4)) matches.push('curl', 'extend')
-    if (vertical > 0.4 && arm > 30 && elbow > 25) matches.push('overhead', 'pulldown')
+    if (vertical > 0.4 && arm > 30 && elbow > 25) {
+      const hand = rows.map(r => r.wristY).filter(Number.isFinite)
+      const start = hand.slice(0, 3).sort((a, b) => a - b)[1]
+      const middle = hand.sort((a, b) => a - b)[Math.floor(hand.length / 2)]
+      matches.push(...(start < middle ? ['pulldown', 'overhead'] : ['overhead', 'pulldown']))
+    }
     if (elbow > 22) matches.push('press', 'row')
     if (arm > 25) matches.push('raise')
-    if (relative('cross') > 0.35) matches.push('turn')
-    if (matches.length) return matches.slice(0, 4)
+    if (relative('cross') > 0.35 && !matches.includes('turn')) matches.push('turn')
+    if (matches.length) {
+      // 같은 지표를 쓰는 반대 동작만 첫 진행 방향에 맞춰 정렬한다.
+      const ordered = matches.slice(0, 4)
+      const first = patterns[ordered[0]],
+        second = patterns[ordered[1]]
+      if (second && first.signal === second.signal && first.sign !== second.sign) {
+        const a = rows.map(r => r[first.signal]).filter(Number.isFinite)
+        const sorted = a.slice().sort((x, y) => x - y)
+        const start = a.slice(0, 3).sort((x, y) => x - y)[1]
+        const mid = (sorted[Math.floor(sorted.length * 0.1)] + sorted[Math.floor(sorted.length * 0.9)]) / 2
+        if ((mid - start) * first.sign < 0) [ordered[0], ordered[1]] = [ordered[1], ordered[0]]
+      }
+      return ordered
+    }
     if (
       span(key) <
       (['elbow', 'hip', 'shoulder', 'trunk', 'knee'].includes(key) ? 14 : Math.max(2, torso * 0.05))

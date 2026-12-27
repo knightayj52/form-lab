@@ -192,7 +192,10 @@ function stat(segment, get, kind) {
   if (kind === 'median') return { value: median(finite) }
   const low = Math.min(...finite)
   const high = Math.max(...finite)
-  if (kind === 'range') return { value: high - low }
+  if (kind === 'range') {
+    const far = Math.abs(high - finite[0]) > Math.abs(low - finite[0]) ? high : low
+    return { value: high - low, t: segment[values.indexOf(far)].t }
+  }
   const value = kind === 'min' ? low : high
   return { value, t: segment[values.indexOf(value)].t }
 }
@@ -257,6 +260,13 @@ function verdict(ctx, title, results, goodText, badText, level = 'warn') {
     title,
     text: lead + badText(avg(flagged.map(r => r.value))),
     reps: flagged.map(r => r.i),
+    scenes: flagged.map(r => ({
+      i: r.i,
+      t: r.t ?? ctx.reps[r.i].c,
+      detail: badText(r.value).replace('평균 ', ''),
+      joint: r.joint,
+      side: r.side
+    })),
     t: flagged[0].t ?? ctx.reps[flagged[0].i].c
   }
 }
@@ -268,7 +278,7 @@ function limit(title, key, kind, test, goodText, badText, level) {
       title,
       ctx.reps.map((_, i) => {
         const found = stat(ctx.segment(i), x => x.m[key], kind)
-        return found && { ...found, ok: test(found.value) }
+        return found && { ...found, joint: key, ok: test(found.value) }
       }),
       goodText,
       badText,
@@ -281,7 +291,16 @@ function sway(max) {
     verdict(
       ctx,
       '상체 고정',
-      ctx.stats.map(r => (Number.isFinite(r.sway) ? { value: r.sway, ok: r.sway <= max } : null)),
+      ctx.stats.map((r, i) => {
+        if (!Number.isFinite(r.sway)) return null
+        const m = ctx.segment(i).filter(x => Number.isFinite(x.m.trunk))
+        const start = m[0]?.m.trunk
+        const far = m.reduce(
+          (p, x) => (!p || Math.abs(x.m.trunk - start) > Math.abs(p.m.trunk - start) ? x : p),
+          null
+        )
+        return { value: r.sway, ok: r.sway <= max, t: far?.t, joint: 'trunk' }
+      }),
       v => '상체 기울기 변화가 평균 ' + round(v) + '°로 안정적입니다.',
       v => '상체가 ' + round(v) + '° 흔들립니다. 무게를 조금 낮추고 반동 없이 움직여 보세요.'
     )
@@ -809,7 +828,7 @@ function highRowAngles(ctx) {
       const measured = []
       for (const side of sides) {
         const values = section
-          .map(f => ({ t: f.t, angle: (side === ctx.side(i) ? f.m : motionRow(f, side)).elbow }))
+          .map(f => ({ t: f.t, side, angle: (side === ctx.side(i) ? f.m : motionRow(f, side)).elbow }))
           .filter(f => Number.isFinite(f.angle))
         if (
           values.length < 2 ||
@@ -823,10 +842,12 @@ function highRowAngles(ctx) {
         if (!missing.has(i)) missing.set(i, t)
         return null
       }
-      const { angle: value, t: at } = measured.reduce((a, b) =>
-        (pull ? a.angle > b.angle : a.angle < b.angle) ? a : b
-      )
-      return { value, t: at, ok: pull ? value <= 95 : value >= 150 }
+      const {
+        angle: value,
+        t: at,
+        side
+      } = measured.reduce((a, b) => ((pull ? a.angle > b.angle : a.angle < b.angle) ? a : b))
+      return { value, t: at, side, joint: 'elbow', ok: pull ? value <= 95 : value >= 150 }
     })
     const n = results.filter(Boolean).length
     const finding = pull
@@ -855,6 +876,12 @@ function highRowAngles(ctx) {
       level: 'info',
       title: '팔꿈치 확인 보류',
       reps,
+      scenes: reps.map(i => ({
+        i,
+        t: missing.get(i),
+        detail: '팔꿈치 각도 측정을 보류했습니다.',
+        tip: '손목과 팔꿈치가 겹치지 않도록 촬영 방향을 조정하세요.'
+      })),
       t: missing.get(reps[0]),
       text:
         ctx.reps.length +
@@ -872,6 +899,49 @@ function armConsistency(ctx) {
   for (const arm of ['왼팔', '오른팔', '양팔']) {
     const ids = ctx.stats.flatMap((s, i) => (s.arm === arm ? [i] : []))
     const result = romConsistency({ stats: ids.map(i => ctx.stats[i]), reps: ids.map(i => ctx.reps[i]) })
+    // 교대 세트의 복귀 속도는 같은 팔의 처음 두 유효 반복만 기준으로 삼는다.
+    const measured = ids.filter(
+      i => Number.isFinite(ctx.stats[i].rom) && ctx.stats[i].rom > 0 && ctx.stats[i].up >= 0.2
+    )
+    if (measured.length >= 3) {
+      const ref = avg(measured.slice(0, 2).map(i => ctx.stats[i].up))
+      const fast = measured.slice(2).filter(i => ctx.stats[i].up < ref * 0.7 && ref - ctx.stats[i].up >= 0.2)
+      if (fast.length) {
+        const scenes = fast.map(i => ({
+          i,
+          t: (ctx.reps[i].d + ctx.reps[i].e) / 2,
+          joint: 'pull',
+          detail:
+            arm + ' 복귀 ' + ctx.stats[i].up.toFixed(2) + '초 · 처음 두 회 평균 ' + ref.toFixed(2) + '초',
+          tip: '손잡이가 올라가는 동안 같은 팔의 첫 두 번과 리듬을 맞춰 보세요.'
+        }))
+        findings.push({
+          title: arm + ' 복귀 시간',
+          level: 'info',
+          reps: fast,
+          scenes,
+          t: scenes[0].t,
+          text: scenes[0].detail + '. ' + scenes[0].tip
+        })
+      }
+    }
+    if (result?.level === 'good') {
+      // 마지막 동작을 같은 팔의 첫 두 회와 비교한다. 각도 가림과 손목 측정은 별개이다.
+      const last = ids.at(-1)
+      const r = ctx.reps[last]
+      const time = ctx.stats[last].up
+      if (Number.isFinite(time) && ctx.stats[last].rom > 0) {
+        result.scenes = [
+          {
+            i: last,
+            t: r.c,
+            joint: 'pull',
+            detail: arm + ' · ' + result.text,
+            tip: '이번 복귀는 ' + time.toFixed(2) + '초입니다. 손잡이가 올라가는 리듬을 확인하세요.'
+          }
+        ]
+      }
+    }
     if (result)
       findings.push({
         ...result,

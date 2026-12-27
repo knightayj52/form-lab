@@ -830,6 +830,7 @@ test('service worker precaches every module, expires only previous app caches an
       'form-lab-shell-072a',
       'form-lab-shell-080a',
       'form-lab-shell-0100a',
+      'form-lab-shell-0140a',
       'other-app'
     ],
     delete: k => deleted.push(k)
@@ -850,7 +851,12 @@ test('service worker precaches every module, expires only previous app caches an
     sources.filter(x => !urls.includes(scope + x)),
     []
   )
-  assert.deepEqual(deleted, ['form-lab-shell-071a', 'form-lab-shell-072a', 'form-lab-shell-080a'])
+  assert.deepEqual(deleted, [
+    'form-lab-shell-071a',
+    'form-lab-shell-072a',
+    'form-lab-shell-080a',
+    'form-lab-shell-0100a'
+  ])
   assert.ok(!urls.some(x => /\.mp4|\.json/.test(x)))
   for (const request of [
     new Request(scope + 'private.mp4'),
@@ -1261,4 +1267,211 @@ test('app shell has unique controls, camera capture, standalone icons, and no au
   assert.equal(manifest.display, 'standalone')
   for (const icon of manifest.icons)
     assert.ok(readFileSync(new URL('../' + icon.src, import.meta.url)).length)
+})
+
+import { makeScenes, highlights, cueAt, traceIds, recap } from '../scenes.js'
+import { moviePlan, wrapText, recordVideo } from '../movie.js'
+import { coachingMarks } from '../draw.js'
+
+test('auto ranks a matching signal on all movement examples, independent of the name', () => {
+  for (const [pattern, p] of Object.entries(patterns)) {
+    const input = { ...movement(pattern), ...patternConfig('auto'), customName: '다른 이름' }
+    const { rows, key } = describe(input)
+    assert.equal(key, p.signal, pattern)
+    assert.equal(choicesFor(key, rows, torsoScale(input.frames))[0], pattern)
+    assert.equal(cycles(rows, key, 0, 540).reps.length, 4)
+  }
+})
+test('a single reversed landmark at peak cannot split a rep or mutate the recorded values', () => {
+  const rows = Array.from({ length: 51 }, (_, i) => ({
+    t: i / 10,
+    knee: i === 25 ? 700 : 90 + 60 * Math.cos((i * Math.PI) / 25)
+  }))
+  const reps = cycles(rows, 'knee', -1, 540).reps
+  assert.equal(reps.length, 1)
+  assert.ok(Math.abs(reps[0].c - 2.5) < 0.12)
+  assert.equal(rows[25].knee, 700)
+})
+test('after a long setup one continuous rep counts but one isolated jump does not', () => {
+  const idle = Array.from({ length: 450 }, (_, i) => ({ t: i / 10, wristY: 100 }))
+  idle[110].wristY = 290
+  assert.equal(cycles(idle, 'wristY', 1, 540).reps.length, 0)
+  for (let i = 400; i <= 420; i++) idle[i].wristY = 100 + 50 * (1 - Math.cos(((i - 400) * Math.PI) / 10))
+  assert.equal(cycles(idle, 'wristY', 1, 540).reps.length, 1)
+})
+test('auto resists long unidirectional drift on unrelated joints', () => {
+  const input = movement('curl')
+  for (const f of input.frames) for (const p of Object.values(f.p)) p.x += f.t * 25
+  assert.equal(describe({ ...input, ...patternConfig('auto') }).key, 'elbow')
+})
+test('a faster return is timed in that phase even if total duration is similar', () => {
+  const m = movement('press')
+  const warp = t => (t <= 8 ? t : t <= 9.5 ? 8 + (t - 8) * 0.51 : t - 0.735)
+  for (const f of m.frames) f.t = warp(f.t)
+  for (const r of m.reps) for (const k in r) r[k] = warp(r[k])
+  const findings = inspectMotion(m)
+  const x = findings.find(x => x.title === '복귀 구간 단축')
+  assert.deepEqual(x.reps, [2])
+  assert.equal(x.t, (m.reps[2].d + m.reps[2].e) / 2)
+  assert.match(x.scenes[0].tip, /앞으로 밀기/)
+  assert.deepEqual(findings.find(x => x.title === '반복 속도').reps, [])
+})
+test('high row return tempo compares only the same arm and opens the corresponding rep', () => {
+  const input = { exercise: 'highrow', frames: machine([0, 1, 0, 1, 0, 1]), side: 0, id }
+  const { rows, key, base } = describe(input)
+  const reps = cycles(rows, key, 1, 720).reps
+  const stats = reps.map(r => summarize(rows, r, key))
+  for (const s of stats) if (s.arm === '오른팔') s.up = 0.6
+  stats[4].up = 0.45
+  const findings = coach({ ...input, reps, stats, base }).findings
+  assert.deepEqual(findings.find(x => x.title === '왼팔 복귀 시간').reps, [4])
+  assert.ok(!findings.some(x => x.title === '오른팔 복귀 시간'))
+  const scenes = makeScenes({ ...input, reps }, { findings }, key)
+  assert.equal(scenes[0].i, 4)
+  assert.equal(scenes[0].joint, 'pull')
+  assert.ok(scenes.some(x => x.reference))
+  assert.ok(scenes.filter(x => x.held).every(x => x.joint === null))
+})
+test('a separate reason and time is kept for each missing endpoint', () => {
+  const m = movement('row')
+  for (const f of m.frames)
+    if (Math.abs(f.t - m.reps[0].a) < 0.4 || Math.abs(f.t - m.reps[2].e) < 0.4) f.p[15].v = f.p[16].v = 0
+  const scenes = makeScenes(m, { findings: inspectMotion(m) }, 'elbow')
+  const missing = scenes.filter(x => x.title === '동작 측정 보류')
+  assert.equal(missing.find(x => x.i === 0).t, m.reps[0].a)
+  assert.equal(missing.find(x => x.i === 2).t, m.reps[2].e)
+  assert.ok(missing.every(x => x.held && !x.joint))
+})
+test('each movement links the changed fourth rep to an exercise-specific correction', () => {
+  for (const [id, p] of Object.entries(patterns)) {
+    const m = movement(id)
+    const scenes = makeScenes(m, { findings: inspectMotion(m) }, m.signal)
+    const x = scenes.find(x => x.title.includes('움직임 범위'))
+    assert.equal(x.tip, p.fix)
+    assert.equal(x.i, 3)
+    assert.equal(x.t, m.reps[3].c)
+    assert.equal(cueAt(scenes, x.t, x), x)
+    assert.ok(traceIds(x.joint, 1).length)
+    assert.ok(recap(m, scenes).text)
+  }
+})
+test('automatic film prioritizes findings then orders distinct, separated stops in time', () => {
+  const scenes = [8, 4, 6, 6.1, 1, 10, 14].map((t, i) => ({
+    t,
+    index: i === 6 ? 0 : i,
+    detail: '측정',
+    tip: '조언'
+  }))
+  const chosen = highlights(scenes)
+  assert.deepEqual(
+    chosen.map(x => x.t),
+    [1, 4, 6, 8]
+  )
+  assert.equal(cueAt(scenes, 2), undefined)
+  assert.equal(cueAt(scenes, 6.04, scenes[3]), scenes[3])
+  assert.deepEqual(moviePlan({ coaching: false, scenes: chosen }, 3, 9), { stops: [], duration: 6 })
+  const plan = moviePlan({ coaching: true, scenes: chosen }, 3, 9)
+  assert.equal(plan.stops.length, 3)
+  assert.ok(Math.abs(plan.duration - 16.2) < 0.001)
+})
+test('short clips without reps request boundary review, not fabricated correction', () => {
+  const result = recap({ exercise: 'custom', reps: [] }, [])
+  assert.match(result.text, /구간/)
+  assert.equal(moviePlan({ coaching: true, scenes: [] }, 1, 2).duration, 4)
+})
+test('Korean subtitle wrapping handles long tokens without losing words', () => {
+  const text = '복귀 시각 1.35초입니다. 손목과팔꿈치가겹치는지확인하세요.'
+  const lines = wrapText(text, 8, s => s.length)
+  assert.equal(lines.join('').replaceAll(' ', ''), text.replaceAll(' ', ''))
+  assert.ok(lines.every(x => x.length <= 8))
+})
+test('coaching traces do not bridge a missing joint, a time gap or a rep boundary', () => {
+  const segments = []
+  const g = {
+    beginPath() {},
+    arc() {},
+    stroke() {},
+    setLineDash() {},
+    moveTo(x) {
+      this.from = x
+    },
+    lineTo(x) {
+      segments.push([this.from, x])
+    }
+  }
+  const frames = [0, 0.1, 0.2, 0.3, 0.4, 1, 1.1].map((t, i) => ({
+    t,
+    p: { 15: point(i, 1, i === 2 ? 0 : 1) }
+  }))
+  const opt = { side: 0, rep: { a: 0.1 }, key: 'wristY' }
+  coachingMarks(g, frames, frames.at(-1), opt, 1, {})
+  assert.deepEqual(segments, [
+    [3, 4],
+    [5, 6]
+  ])
+  coachingMarks(g, frames, frames.at(-1), { ...opt, scene: { held: true } }, 1, {})
+  assert.equal(segments.length, 2)
+})
+test('recorder closes the stream and animation on cancellation during a coaching stop', async () => {
+  const abort = new AbortController()
+  let stopped = 0,
+    cleared = 0
+  const labels = []
+  const g = new Proxy(
+    { measureText: t => ({ width: t.length * 15 }), fillText: t => labels.push(t) },
+    { get: (obj, k) => obj[k] ?? (() => {}) }
+  )
+  const canvas = () => ({
+    getContext: () => g,
+    captureStream: () => ({ getTracks: () => [{ stop: () => stopped++ }] })
+  })
+  class Recorder {
+    static isTypeSupported() {
+      return true
+    }
+    start() {
+      this.state = 'recording'
+    }
+    stop() {
+      this.state = 'inactive'
+      this.onstop()
+    }
+  }
+  const doc = new EventTarget()
+  doc.createElement = canvas
+  const saved = []
+  const install = (k, value) => {
+    saved.push([k, globalThis[k]])
+    globalThis[k] = value
+  }
+  install('document', doc)
+  install('window', { MediaRecorder: Recorder })
+  install('MediaRecorder', Recorder)
+  install('requestAnimationFrame', fn => {
+    queueMicrotask(() => fn(performance.now() + 50))
+    return 1
+  })
+  install('cancelAnimationFrame', () => cleared++)
+  try {
+    const m = movement('row')
+    const x = { ...makeScenes(m, { findings: inspectMotion(m) }, m.signal)[0], t: 0 }
+    await assert.rejects(
+      recordVideo(
+        null,
+        m,
+        { key: m.signal, example: 'row', exercise: 'custom', coaching: true, scenes: [x], title: '예시' },
+        () => ({ phase: '', side: 0 }),
+        abort.signal,
+        () => abort.abort()
+      ),
+      { name: 'AbortError' }
+    )
+    assert.ok(labels.some(x => x.includes('다시 보기')))
+    assert.equal(stopped, 1)
+    assert.equal(cleared, 1)
+  } finally {
+    for (const [k, v] of saved)
+      if (v === undefined) delete globalThis[k]
+      else globalThis[k] = v
+  }
 })

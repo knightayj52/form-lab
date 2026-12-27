@@ -2219,3 +2219,75 @@ nav button,
     display: none;
   }
 }
+
+#scenePanel,
+#filmTools {
+  padding: 14px 16px;
+  margin: 10px 0;
+  background: #171e20;
+  border: 1px solid #304037;
+  border-radius: 16px;
+  min-width: 0;
+}
+#scenePanel .title,
+#filmTools label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+#scenePanel h3 {
+  margin: 0;
+  color: #beff32;
+  font-size: 16px;
+}
+#scenePanel label {
+  font-size: 13px;
+}
+.sceneLinks {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 8px 0;
+  scroll-snap-type: x proximity;
+}
+.sceneLinks:empty {
+  display: none;
+}
+.sceneLinks button {
+  flex: none;
+  font-size: 13px;
+  line-height: 1.55;
+  display: block;
+  scroll-snap-align: start;
+  text-align: left;
+  padding: 9px 12px;
+  color: #ffbb74;
+}
+.sceneLinks small,
+#filmTools small {
+  display: block;
+  margin-top: 4px;
+  color: #ced5d6;
+}
+.sceneLinks .held {
+  color: #71d9ff;
+}
+.sceneLinks .selected {
+  box-shadow: inset 0 0 0 2px currentColor;
+}
+#cueText {
+  font-size: 14px;
+  line-height: 1.6;
+  color: #f1f3ef;
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+  margin-top: 6px;
+}
+#filmTools select {
+  max-width: 100%;
+}
+.sceneLinks .reference {
+  color: var(--lime);
+}

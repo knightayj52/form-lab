@@ -125,6 +125,12 @@ function finding(title, items, test, format, advice, comparable = true) {
     title,
     level: !comparable ? 'info' : !bad.length ? 'good' : bad.length * 3 >= items.length ? 'warn' : 'info',
     reps,
+    scenes: bad.map(item => ({
+      i: item.i,
+      t: item.t,
+      detail: format(item, items.length),
+      tip: advice(item)
+    })),
     target: sample.i,
     t: sample.t,
     text: lead + format(sample, items.length) + (bad.length ? ' ' + advice(sample) : '')
@@ -136,7 +142,8 @@ function held(title, ids, ctx, text, t) {
     title,
     level: 'info',
     reps: ids,
-    t: t ?? ctx.reps[ids[0]].c,
+    scenes: ids.map(i => ({ i, t: t?.get(i) ?? ctx.reps[i].c, detail: '이 반복은 ' + text })),
+    t: t?.get(ids[0]) ?? ctx.reps[ids[0]].c,
     target: ids[0],
     text: ids.length + '회는 ' + text
   }
@@ -145,7 +152,7 @@ export function patternFeedback(ctx, state) {
   const p = patternOf(state),
     key = p?.signal || state.resolved || state.signal
   const focus = focusOf(state, key)
-  let missingTime
+  const missingTime = new Map()
   const list = [],
     valid = [],
     missing = [],
@@ -181,7 +188,7 @@ export function patternFeedback(ctx, state) {
     const [a, c, e] = [r.a, r.c, r.e].map(t => windowValue(rows, t, key, r))
     const size = Math.abs(c - a)
     if ([a, c, e].some(v => v == null) || !take(rows, x => x.m[key]) || size < (distanceBased ? 2 : 5)) {
-      missingTime ??= a == null ? r.a : c == null ? r.c : e == null ? r.e : r.c
+      missingTime.set(i, a == null ? r.a : c == null ? r.c : e == null ? r.e : r.c)
       missing.push(i)
       continue
     }
@@ -193,6 +200,8 @@ export function patternFeedback(ctx, state) {
       sign,
       returnError: Math.abs(e - a) / size,
       finish: r.e,
+      returnTime: r.e - r.d,
+      returnMid: (r.e + r.d) / 2,
       duration: r.e - r.a
     })
     if (focus !== 'none') {
@@ -268,6 +277,34 @@ export function patternFeedback(ctx, state) {
       )
     )
     if (comparable) {
+      // 전체 시간이 비슷해도 돌아오는 쪽만 급해질 수 있다. 같은 진행 방향끼리만 비교한다.
+      const same = valid.filter(x => x.sign === valid[0].sign && x.returnTime >= 0.2)
+      if (same.length >= 3) {
+        const ref = median(same.slice(0, 2).map(x => x.returnTime))
+        const action = p && p.sign !== same[0].sign && state.pattern !== 'turn' ? p.action : '복귀'
+        const changes = same.filter(
+          x => x.i > same[1].i && x.returnTime < ref * 0.7 && ref - x.returnTime >= 0.2
+        )
+        if (changes.length)
+          list.push(
+            finding(
+              action + ' 구간 단축',
+              same.map(x => ({ ...x, t: x.returnMid })),
+              x => changes.some(y => y.i === x.i),
+              x =>
+                x.i +
+                1 +
+                '회 ' +
+                action +
+                ' ' +
+                x.returnTime.toFixed(2) +
+                '초 · 처음 두 회 평균 ' +
+                ref.toFixed(2) +
+                '초',
+              () => (p?.label || metric) + ' 동작에서 ' + action + ' 구간을 첫 두 회의 리듬에 맞춰 보세요.'
+            )
+          )
+      }
       const seconds = median(valid.slice(0, 2).map(x => x.duration))
       list.push(
         finding(

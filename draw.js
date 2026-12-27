@@ -1,5 +1,6 @@
 // © 2026 영쌤클래스 · 교육용으로 제작 · 무단 복제·재배포 금지
 import { frontFacing, exampleFrame } from './examples.js'
+import { traceIds } from './scenes.js'
 import { motionRow } from './motion.js'
 import { clamp, good, nearest, measure } from './engine.js'
 export const icons = {
@@ -197,6 +198,70 @@ function mannequin(g, p, exercise) {
     circle(g, p[15 + s], 13, c)
   }
 }
+// 궤적은 현재 반복 안에서만 연결한다. 가림 이후에는 새 선을 시작한다.
+export function coachingMarks(g, frames, frame, opt, u, m) {
+  const scene = opt.scene
+  if (scene?.held) return
+  const key = scene?.joint || (opt.exercise === 'frontSquat' ? 'legGap' : opt.key)
+  const side = scene?.side ?? opt.side
+  const ids = traceIds(key, side)
+  const start = Math.max(opt.rep?.a ?? 0, frame.t - 1.8)
+  const p = frame.p,
+    color = scene?.reference ? lime : scene ? '#ffb25c' : blue
+  const trails = key === 'elbow' ? [...ids, 15 + side] : ids
+  for (const id of trails) {
+    const valid = f => good(f.p[id]) && !(key === 'elbow' && motionRow(f, side).hidden)
+    if (!valid(frame)) continue
+    let prev
+    for (let i = nearest(frames, start); i < frames.length; i++) {
+      const f = frames[i]
+      if (f.t > frame.t) break
+      if (f.t < start || !valid(f)) {
+        prev = null
+        continue
+      }
+      if (prev && f.t - prev.t <= 0.26) {
+        g.globalAlpha = clamp(1 - (frame.t - f.t) / 2, 0.12, 1)
+        line(g, prev.p[id], f.p[id], blue, 3 * u)
+      }
+      prev = f
+    }
+    g.globalAlpha = 1
+    if (!ids.includes(id)) continue
+    const pt = p[id]
+    g.beginPath()
+    g.arc(pt.x, pt.y, (scene ? 10 : 7) * u, 0, 2 * Math.PI)
+    g.lineWidth = 2 * u
+    g.strokeStyle = color
+    g.stroke()
+  }
+  if (ids.length === 2 && ids.every(id => good(p[id]))) line(g, p[ids[0]], p[ids[1]], color, 2 * u, true)
+  const triple = {
+    elbow: [11, 13, 15],
+    shoulder: [23, 11, 13],
+    knee: [23, 25, 27],
+    hip: [11, 23, 25],
+    ankle: [25, 27, 31]
+  }[key]
+  if (!triple || !Number.isFinite(m[key])) return
+  const [a, b, c] = triple.map(i => p[i + side])
+  if (![a, b, c].every(good)) return
+  const angle = q => Math.atan2(q.y - b.y, q.x - b.x)
+  const from = angle(a),
+    delta = angle(c) - from
+  g.beginPath()
+  g.arc(
+    b.x,
+    b.y,
+    Math.min(23 * u, Math.hypot(a.x - b.x, a.y - b.y) * 0.6, Math.hypot(c.x - b.x, c.y - b.y) * 0.6),
+    from,
+    angle(c),
+    Math.sin(delta) < 0
+  )
+  g.strokeStyle = color
+  g.lineWidth = 3 * u
+  g.stroke()
+}
 export function render(canvas, source, frame, frames, opt) {
   const rect = opt.rect || canvas.getBoundingClientRect(),
     W = Math.round(rect.width * 2),
@@ -280,17 +345,29 @@ export function render(canvas, source, frame, frames, opt) {
       }
     }
     const m = motionRow(frame, s)
-    for (const [pt, n, dir] of front
-      ? []
-      : upper
-        ? [
-            [p[13 + s], m.elbow, 1],
-            [p[23 + s], m.trunk, -1]
+    if (opt.coaching) coachingMarks(g, frames, frame, opt, u, m)
+    const highlighted = opt.scene?.joint || opt.key
+    const showJoint =
+      opt.coaching && ['knee', 'hip', 'shoulder', 'elbow', 'ankle', 'trunk'].includes(highlighted)
+    for (const [pt, n, dir] of showJoint
+      ? [
+          [
+            p[{ knee: 25, hip: 23, shoulder: 11, elbow: 13, ankle: 27, trunk: 23 }[highlighted] + s],
+            m[highlighted],
+            1
           ]
-        : [
-            [p[25 + s], m.knee, 1],
-            [p[23 + s], m.hip, -1]
-          ]) {
+        ]
+      : front
+        ? []
+        : upper
+          ? [
+              [p[13 + s], m.elbow, 1],
+              [p[23 + s], m.trunk, -1]
+            ]
+          : [
+              [p[25 + s], m.knee, 1],
+              [p[23 + s], m.hip, -1]
+            ]) {
       if (n == null) continue
       const x = clamp(pt.x + (dir === 1 ? 10 : -69) * u, -dx / z, (W - dx) / z - 58 * u),
         y = clamp(pt.y, 14 * u - dy / z, (H - dy) / z - 14 * u)
@@ -308,7 +385,7 @@ export function render(canvas, source, frame, frames, opt) {
   g.restore()
   return (x, y) => ({ x: (x * 2 - dx) / z, y: (y * 2 - dy) / z })
 }
-export function chart(c, rows, key, t, lo, hi, reps) {
+export function chart(c, rows, key, t, lo, hi, reps, scenes = []) {
   const W = Math.max(280, c.clientWidth),
     H = 158
   c.width = W * 2
@@ -350,5 +427,7 @@ export function chart(c, rows, key, t, lo, hi, reps) {
     circle(g, pt, 1.4, lime)
     prev = pt
   }
+  for (const scene of scenes)
+    circle(g, { x: X(scene.t), y: 10 }, 4, scene.held ? blue : scene.reference ? lime : '#ffb25c')
   if (t >= lo && t <= hi) line(g, { x: X(t), y: 6 }, { x: X(t), y: 130 }, '#fff', 1.5)
 }
