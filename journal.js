@@ -166,6 +166,12 @@ export function createJournal({ open, modal, records, changed, history, notify, 
           sets: data.sets.map(s => ({ ...normalizeSet(s), ...liveNote(s.live), id: s.id, video: s.video })),
           routines: data.routines,
           plan: data.plan ?? null,
+          previousPlan: data.previousPlan ?? null,
+          machines: Array.isArray(data.machines)
+            ? data.machines
+                .filter(x => typeof x?.title === 'string' && typeof x.mode === 'string')
+                .slice(0, 30)
+            : [],
           until: Number(data.until) || 0
         }
       }
@@ -525,7 +531,10 @@ export function createJournal({ open, modal, records, changed, history, notify, 
     form,
     attach: s => linked(s, content.sets),
     plan: () => content.plan || null,
-    savePlan: plan => save({ ...content, plan }),
+    savePlan: plan => save({ ...content, plan, previousPlan: plan ? content.plan || null : null }),
+    previousPlan: () => content.previousPlan,
+    machines: () => content.machines || [],
+    saveMachines: machines => save({ ...content, machines }),
     routines: () => content.routines,
     addRoutine(name, names) {
       const id = crypto.randomUUID()

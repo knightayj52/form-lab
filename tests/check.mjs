@@ -834,6 +834,7 @@ test('service worker precaches every module, expires only previous app caches an
       'form-lab-shell-0160a',
       'form-lab-shell-0180a',
       'form-lab-shell-0200a',
+      'form-lab-shell-0250a',
       'other-app'
     ],
     delete: k => deleted.push(k)
@@ -861,7 +862,8 @@ test('service worker precaches every module, expires only previous app caches an
     'form-lab-shell-0100a',
     'form-lab-shell-0140a',
     'form-lab-shell-0160a',
-    'form-lab-shell-0180a'
+    'form-lab-shell-0180a',
+    'form-lab-shell-0200a'
   ])
   assert.ok(!urls.some(x => /\.mp4|\.json/.test(x)))
   for (const request of [
@@ -2162,4 +2164,256 @@ test('반복 재계산 사이에도 최신 관절과 같은 쪽을 표시한다'
     assert.equal(r.side, 1)
     assert.equal(r.value, measure(frame, 1).knee)
   }
+})
+
+import { standout, insight, neighbors, orderIssues } from '../insight.js'
+import { guidePhase, guideValue, directionOf, viewHint } from '../guidePair.js'
+import { matchLabel, edgeFeatures, visualChoice } from '../equipment.js'
+import { adaptWeek, todayPlan } from '../planner.js'
+
+const current21 = {
+  key: 'x',
+  title: '로우',
+  exercise: 'custom',
+  pattern: 'row',
+  signal: 'elbow',
+  camera: 'side',
+  unit: '°',
+  when: 100,
+  measuredSide: 1,
+  reps: 8,
+  avgRom: 90,
+  avgTotal: 3,
+  findings: []
+}
+const past21 = {
+  ...current21,
+  key: 'before',
+  when: 90,
+  findings: [{ level: 'info', practice: true, title: '범위' }]
+}
+test('비슷한 이전 세트는 조건이 같은 최근 과거 중 거리순으로 중복 없이 최대 3개', () => {
+  const history = [
+    past21,
+    past21,
+    ...[1, 2, 3, 4].reverse().map(i => ({ ...past21, key: String(i), avgRom: 90 + i }))
+  ]
+  assert.deepEqual(
+    neighbors(current21, history).map(x => x.s.key),
+    ['before', '1', '2']
+  )
+})
+test('현재·미래·다른 팔·다른 기구·다른 이름·가림·촬영 각도·단위와 먼 기록을 제외', () => {
+  for (const extra of [
+    { key: 'x' },
+    { when: 101 },
+    { measuredSide: 0 },
+    { log: { equipment: '머신' } },
+    { title: '덤벨 로우' },
+    { avgRom: null },
+    { avgTotal: 20 },
+    { camera: 'front' },
+    { unit: 'px' },
+    { pattern: 'curl' }
+  ])
+    assert.equal(neighbors(current21, [{ ...past21, ...extra }]).length, 0)
+})
+test('하이로우는 교대와 양팔을 분리하며 과거의 팔 정보가 없으면 보류', () => {
+  const set = { ...current21, exercise: 'highrow', arms: { 양팔: { count: 3 } } }
+  for (const arms of [undefined, {}, { 왼팔: { count: 1 }, 오른팔: { count: 2 } }])
+    assert.equal(neighbors(set, [{ ...past21, exercise: 'highrow', arms }]).length, 0)
+})
+test('현재 확인된 장면만 재정렬하고 보류 및 좋은 예시는 교정 후보에서 제외', () => {
+  const scenes = [
+    { title: '속도', rank: 0 },
+    { title: '범위', rank: 1 },
+    { title: '가림' },
+    { title: 'A', held: true },
+    { title: 'B', reference: true }
+  ]
+  assert.deepEqual(
+    orderIssues(current21, [past21], scenes).map(x => x.title),
+    ['범위', '속도']
+  )
+  assert.equal(orderIssues(current21, [past21], scenes.slice(0, 1))[0].matches, 0)
+})
+const stats21 = [80, 82, 50].map((rom, i) => ({ rom, a: i * 2, c: i * 2 + 1, e: i * 2 + 2, total: 2 }))
+const rows21 = Array.from({ length: 61 }, (_, i) => ({
+  t: i / 10,
+  elbow: 160 - stats21[Math.min(2, Math.floor(i / 20))].rom * (1 - Math.abs(10 - (i % 20)) / 10)
+}))
+test('반복 안에서 차이가 큰 구간과 비교한 두 반복의 평균을 재현', () => {
+  const peak = standout(stats21, rows21, 'elbow')
+  assert.equal(peak.i, 2)
+  assert.equal(peak.avgRange, 81)
+  assert.equal(
+    standout(
+      stats21.map(r => ({ ...r, rom: 80 })),
+      rows21,
+      'elbow'
+    ),
+    null
+  )
+})
+test('두 번뿐이거나 팔이 다르거나 관절이 사라지면 큰 차이를 단정하지 않는다', () => {
+  assert.equal(standout(stats21.slice(0, 2), rows21, 'elbow'), null)
+  assert.equal(
+    standout(
+      stats21.map((r, i) => ({ ...r, arm: i ? '왼팔' : '오른팔' })),
+      rows21,
+      'elbow'
+    ),
+    null
+  )
+  assert.equal(
+    standout(
+      stats21,
+      rows21.filter(x => Math.abs(x.t - 3) > 0.4),
+      'elbow'
+    ),
+    null
+  )
+  assert.equal(standout(stats21, rows21, 'manual'), null)
+})
+test('코치 입력 글자 이스케이프와 보류 안내', () => {
+  const base = { current: current21, history: [], stats: [], rows: [], key: 'manual' }
+  const held = insight({ ...base, scenes: [{ held: true, detail: '<img>' }] })
+  assert.match(held.html, /다시 촬영/)
+  assert.doesNotMatch(held.html, /<img>/)
+  assert.doesNotMatch(
+    insight({ ...base, scenes: [{ title: '<b id=x>', tip: '<script>', i: 0 }] }).html,
+    /<b id=x>|<script>/
+  )
+})
+test('기구 표지판 한글·영문·모델 번호와 중복 후보 처리', () => {
+  for (const label of ['PANATTA HIGH ROW', '하이 로우 머신', '1HP503', 'ｈｉｇｈ-ＲＯＷ'])
+    assert.deepEqual(
+      matchLabel(label).map(c => c.mode),
+      ['sport-highrow']
+    )
+  assert.deepEqual(
+    matchLabel('레그 컬 / LEG EXTENSION')
+      .map(c => c.mode)
+      .sort(),
+    ['kneeExt', 'legCurl']
+  )
+  assert.deepEqual(matchLabel('PANATTA'), [])
+})
+test('기구 이름별로 실제 선택 가능한 모드를 반환', () => {
+  for (const label of '하이로우 머신,시티드 로우,랫풀다운,체스트 프레스,숄더 프레스,레그프레스,핵 스쿼트,레그 익스텐션,레그 컬,힙 쓰러스트,힙 어브덕션,힙 어덕션,카프 레이즈,펙 덱 플라이,리버스 플라이,레터럴 레이즈,암 컬,트라이셉스 익스텐션,백 익스텐션,로터리 토르소,사이드 벤드'.split(
+    ','
+  )) {
+    const list = matchLabel(label)
+    assert.equal(list.length, 1, label)
+    assert.ok(Object.hasOwn(liveModes, list[0].mode), label)
+  }
+})
+const stripes22 = Array.from({ length: 4096 }, (_, i) => (i % 16 < 8 ? 190 : 0))
+test('기구 윤곽은 밝기 변화에도 매칭하고 원본 픽셀 없이 256개 특징만 사용', () => {
+  const vector = edgeFeatures(stripes22),
+    item = { title: '내 기구', mode: 'row' }
+  assert.equal(vector.length, 256)
+  assert.deepEqual(visualChoice(edgeFeatures(stripes22.map(x => x + 25)), [{ ...item, vector }]), item)
+})
+test('단색과 손상된 특징 또는 서로 비슷한 다른 기구는 자동 적용하지 않는다', () => {
+  const vector = edgeFeatures(stripes22),
+    item = { title: 'A', mode: 'row', vector }
+  assert.equal(edgeFeatures(Array(4096).fill(30)), null)
+  assert.equal(visualChoice(vector, [item, { ...item, title: 'B' }]), null)
+  assert.equal(
+    visualChoice(vector, [
+      { ...item, mode: '__proto__' },
+      { ...item, vector: [1] }
+    ]),
+    null
+  )
+})
+test('시범 22종 모두 시작에서 전환까지 움직이고 복귀하며 역방향도 맞는다', () => {
+  for (const m of Object.keys(liveModes).filter(k => k !== 'auto')) {
+    const k = liveConfig(m).signal,
+      a = guidePhase(m, 0),
+      b = guidePhase(m, 50),
+      e = guidePhase(m, 100)
+    const d = directionOf(a, b, k, 0)
+    assert.ok(d, m)
+    assert.equal(directionOf(b, e, k, 0), -d, m)
+    assert.equal(guideValue(guidePhase(m, 0, true), k, 0), guideValue(b, k, 0), m)
+    assert.equal(directionOf(a, null, k, 0), 0)
+  }
+})
+test('시범 비교는 관절이 없는 시점의 각도나 손목을 만들지 않는다', () => {
+  assert.equal(guideValue(null, 'elbow', 0), null)
+  assert.equal(guideValue({ p: [] }, 'pull', 0), null)
+  assert.equal(directionOf(null, null, 'y', 0), 0)
+})
+const p24 = plan20({ aim: 'repeat', preferred: '하이로우 머신' })
+const x24 = p24.schedule[0].items[0]
+const set24 = { title: x24.title, equipment: x24.equipment, reps: x24.reps, date: date20 }
+const next24 = (entries = [], records = [], p = p24, date = date20) =>
+  adaptWeek(p, entries, records, date).schedule[0].items[0]
+test('원본을 변경하지 않고 연말을 넘어 같은 요일에 다음 주를 만든다', () => {
+  const before = structuredClone(p24)
+  const n = adaptWeek(p24, [], [], date20)
+  assert.ok(validPlan(n))
+  assert.equal(n.settings.start, '2027-01-05')
+  assert.deepEqual(before, p24)
+  assert.equal(adaptWeek(p24, [], [], '2027-02-01').settings.start, '2027-02-02')
+})
+test('높은 체감 강도·적은 남은 횟수·실시간 조언 시 분량과 휴식을 조정', () => {
+  for (const info of [{ rpe: 9 }, { rir: 1 }, { live: { tip: '확인' } }]) {
+    const x = next24([{ ...set24, ...info }])
+    assert.equal(x.sets, x24.sets - 1)
+    assert.ok(x.rest >= 90)
+  }
+})
+test('영상 교정과 촬영 보류를 구분', () => {
+  const s = { ...set24, when: +new Date(date20 + 'T12:00'), key: 'movie', log: { equipment: x24.equipment } }
+  const read = title => next24([], [{ ...s, findings: [{ level: 'warn', title }] }])
+  assert.equal(read('몸통 움직임').sets, x24.sets - 1)
+  assert.equal(read('측정 보류').sets, x24.sets)
+})
+test('전 세트 목표 달성과 여유가 함께 기록된 반복 연습만 1회 증가', () => {
+  const easy = Array(x24.sets).fill({ ...set24, rpe: 7, rir: 3 })
+  assert.equal(next24(easy).reps, x24.reps + 1)
+  for (const a of [easy.slice(1), [set24, ...easy], easy.map(x => ({ ...x, rir: 2 }))])
+    assert.equal(next24(a).reps, x24.reps)
+  const other = structuredClone(p24)
+  other.settings.aim = 'form'
+  assert.equal(next24(easy, [], other).reps, x24.reps)
+})
+test('반복 미달이 누적되면 1회만 낮추고 최소 한 세트는 유지', () => {
+  const short = { ...set24, reps: 1 }
+  assert.equal(next24([short, short]).reps, x24.reps - 1)
+  const single = structuredClone(p24)
+  single.schedule[0].items[0].sets = 1
+  const n = next24([{ ...short, rir: 0 }], [], single)
+  assert.equal(n.sets, 1)
+  assert.equal(n.reps, x24.reps - 1)
+})
+test('다른 기구와 날짜, 미래와 28일 밖 기록은 감량 근거에서 제외', () => {
+  for (const extra of [{ equipment: '바벨' }, { date: '2026-12-28' }])
+    assert.equal(next24([{ ...set24, rpe: 10, ...extra }]).sets, x24.sets)
+  for (const d of ['2026-12-28', '2027-01-26'])
+    assert.equal(next24([{ ...set24, rpe: 10 }], [], p24, d).sets, x24.sets)
+})
+test('홈 계획 카드는 진행률, 다음 운동, 완료와 계획 종료를 구분', () => {
+  assert.equal(todayPlan(null, [], date20), null)
+  assert.equal(todayPlan(p24, [set24], date20).done, 1)
+  const all = p24.schedule[0].items.flatMap(x =>
+    Array(x.sets).fill({ ...set24, title: x.title, equipment: x.equipment })
+  )
+  assert.equal(todayPlan(p24, all, date20).next, undefined)
+  assert.match(todayPlan(p24, all, date20).title, /마쳤/)
+  assert.match(todayPlan(p24, all, '2027-02-01').title, /다음 주/)
+})
+test('잘못된 계획 날짜와 표현할 수 없는 다음 주를 거부', () => {
+  assert.throws(() => adaptWeek(p24, [], [], '2026-02-29'))
+  assert.throws(() => adaptWeek(p24, [], [], '9999-12-31'))
+  assert.throws(() => plan20({ start: '9999-12-31' }))
+})
+test('시범의 촬영 방향과 분석 방향이 다를 때만 차이를 알린다', () => {
+  assert.match(viewHint('sport-highrow', current21), /정면.*측면/)
+  assert.equal(viewHint('row', current21), '')
+  assert.equal(viewHint('open', { exercise: 'custom', camera: 'unknown' }), '')
+  assert.match(viewHint('legCurl', { exercise: 'frontSquat' }), /측면.*정면/)
 })

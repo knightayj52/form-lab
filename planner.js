@@ -85,6 +85,7 @@ export function recommend(input, entries = [], records = [], today = localDay())
     ![1, 2, 3, 4, 5].includes(days) ||
     ![10, 20, 30, 45].includes(minutes) ||
     !validDate(start) ||
+    !validDate(shift(start, 6)) ||
     !validDate(today)
   )
     throw Error('계획 조건을 확인하세요.')
@@ -202,6 +203,106 @@ export function progressOf(schedule, sets, today = localDay()) {
   )
   return { total, done, counts }
 }
+// 다음 주는 저장한 목표를 기준으로 매번 새로 계산한다. 일지나 현재 주차를 직접 변경하지 않는다.
+export function adaptWeek(plan, entries, records, today = localDay()) {
+  if (!validDate(today) || !validPlan(plan)) throw Error('계획 날짜를 확인하세요.')
+  const from = plan.schedule[0].date
+  const weeks = Math.max(1, Math.ceil((Date.parse(today) - Date.parse(from)) / 604800000))
+  const start = shift(from, weeks * 7)
+  if (!validDate(shift(start, 6))) throw Error('다음 주 날짜를 설정할 수 없습니다.')
+  const recent = allSets(entries, records).filter(
+    x => x.date <= today && x.date >= shift(today, -27) && x.reps > 0
+  )
+  const videos = new Map(records.map(x => [x.key, x]))
+  const schedule = plan.schedule.map((day, index) => ({
+    date: shift(start, Math.floor((index * 7) / plan.schedule.length)),
+    items: day.items.map(x => {
+      const performed = recent.filter(s => s.date === day.date && matches(x, s))
+      const n = performed.length
+      const hard = performed.some(s => s.rpe >= 9 || (s.rir != null && s.rir <= 1))
+      const concern = performed.some(
+        s =>
+          s.live?.tip ||
+          videos
+            .get(s.video)
+            ?.findings?.some(
+              f => (f.level === 'warn' || f.practice) && !/보류|가림|촬영|확인 불가/.test(f.title)
+            )
+      )
+      const easy =
+        n >= x.sets &&
+        performed.every(
+          s =>
+            s.reps >= x.reps &&
+            (s.rpe != null || s.rir != null) &&
+            (s.rpe == null || s.rpe <= 7) &&
+            (s.rir == null || s.rir >= 3)
+        )
+      const short = performed.filter(s => s.reps < x.reps).length
+      const item = { ...x }
+      let reason
+      if (!n)
+        reason = day.date > today ? '아직 예정일 전입니다.' : '최근 28일 안에 해당 날짜의 기록이 없습니다.'
+      else if (hard || concern) {
+        if (item.sets > 1) item.sets--
+        else item.reps = Math.max(1, x.reps - 1)
+        item.rest = Math.max(90, x.rest)
+        reason = hard
+          ? '체감 강도가 높아 분량을 조절했습니다.'
+          : '교정 항목을 다시 연습하도록 분량을 조절했습니다.'
+      } else if (short >= 2 && short >= n / 2) {
+        item.reps = Math.max(1, x.reps - 1)
+        reason = '여러 세트가 목표 횟수에 못 미쳤습니다.'
+      } else if (easy && plan.settings.aim === 'repeat' && x.reps < 30) {
+        item.reps++
+        reason = '모든 세트의 목표를 채웠고 기록한 여유가 있어 1회 더 제안합니다.'
+      } else reason = '현재 목표를 유지합니다.'
+      item.reason =
+        day.date.slice(5) +
+        ' · ' +
+        n +
+        '세트 기록. ' +
+        reason +
+        ' 이전 ' +
+        x.sets +
+        '세트 × ' +
+        x.reps +
+        '회 · 휴식 ' +
+        x.rest +
+        '초'
+      return item
+    })
+  }))
+  return {
+    settings: { ...plan.settings, start },
+    schedule,
+    sample: recent.length,
+    excluded: [],
+    adapted: true
+  }
+}
+export function todayPlan(plan, sets, today = localDay()) {
+  if (!validPlan(plan)) return null
+  const index = plan.schedule.findIndex(d => d.date >= today)
+  if (index < 0)
+    return { title: '다음 주 계획을 확인하세요', subtitle: '기록을 반영한 조정안 보기', done: 0, total: 0 }
+  const day = plan.schedule[index]
+  const { counts, done, total } = progressOf([day], sets, today)
+  const next = day.items.find((x, i) => x.sets > counts[0][i])
+  return {
+    title: next ? next.title : '오늘 계획을 마쳤어요',
+    subtitle:
+      (day.date === today ? '오늘' : day.date.slice(5).replace('-', '/')) +
+      ' · ' +
+      done +
+      ' / ' +
+      total +
+      '세트',
+    done,
+    total,
+    next
+  }
+}
 const $ = id => document.getElementById(id)
 const picker = (name, label, map, value) =>
   '<label>' + label + '<select name="' + name + '">' + options(map, String(value)) + '</select></label>'
@@ -217,6 +318,7 @@ export function validPlan(p) {
     [10, 20, 30, 45].includes(s.minutes) &&
     tools.includes(s.tool) &&
     typeof s.preferred === 'string' &&
+    validDate(s.start) &&
     Array.isArray(p.excluded) &&
     Number.isSafeInteger(p.sample) &&
     Array.isArray(p.schedule) &&
@@ -284,14 +386,15 @@ export function openPlan({ open, modal, journal, records }) {
     if (index < 0) index = schedule.length - 1
     const day = schedule[index]
     open(
-      saved ? '나의 운동 계획' : '추천 미리보기',
+      saved ? '나의 운동 계획' : plan.adapted ? '다음 주 조정안' : '추천 미리보기',
       `<section class="journal" id="myPlan">
  <div class="coachIntro"><small>${esc(aims[s.aim])} · ${esc(focus[s.focus])} · 주 ${s.days}일 × 약 ${s.minutes}분</small>
  <strong>${done} / ${total}세트</strong><progress value="${done}" max="${total}"></progress>
- <small>${plan.sample ? '생성 시점 최근 28일 ' + plan.sample + '세트 반영' : '기록 없이 시작한 기본 제안'} · 예정일에 같은 이름으로 기록한 세트를 셉니다. 기구를 지정했다면 같은 기구만 셉니다.</small></div>
+ <small>${esc(schedule[0].date)} 시작 · ${plan.sample ? '생성 시점 최근 28일 ' + plan.sample + '세트 반영' : '기록 없이 시작한 기본 제안'} · 예정일에 같은 이름으로 기록한 세트를 셉니다. 기구를 지정했다면 같은 기구만 셉니다.</small></div>
  <div class="dayTabs">${schedule.map((d, i) => '<button data-day="' + i + '" aria-pressed="' + (i === index) + '">' + esc(d.date.slice(5).replace('-', '/')) + '<br>' + '일월화수목금토'[new Date(d.date + 'T12:00:00').getDay()] + '</button>').join('')}</div>
  ${plan.excluded.length ? '<small>기구 조건으로 제외 · ' + esc(plan.excluded.join(', ')) + '</small>' : ''}
  <div class="twoCoach">${saved ? '<button class="cta" id="saveRoutine">이날 루틴 추가</button>' : '<button class="cta" id="savePlan">계획 저장</button>'}<button id="planEdit">조건 변경</button></div>
+ ${saved ? '<button class="adaptAction" id="adaptNext">기록으로 다음 주 조정하기</button>' : plan.adapted ? '<small>기존 계획은 저장할 때까지 유지됩니다. 강도가 높거나 교정이 필요하면 분량을 줄이고, 반복 수 연습에서 충분한 여유가 기록된 경우만 1회를 더합니다. 중량은 조절하지 않습니다.</small><button id="backWeek">현재 계획으로 돌아가기</button>' : ''}
  <span class="fail" id="logError" role="alert"></span>
  <small>${saved ? '이 기기에만 저장됨 · ' : '저장 전에 각 날짜의 운동과 횟수를 바꿀 수 있습니다. '}중량은 지난 기록이며 운동량과 휴식은 조절하세요.</small>
  ${day.items
@@ -320,6 +423,7 @@ export function openPlan({ open, modal, journal, records }) {
  </article>`
    )
    .join('')}
+ ${saved && validPlan(journal.previousPlan()) ? '<button id="restoreWeek">이전 계획으로 되돌리기</button>' : ''}
  ${saved ? '<button id="dropPlan">계획 삭제</button>' : ''}</section>`
     )
     const redraw = () => show(plan, saved, choices, index)
@@ -328,6 +432,31 @@ export function openPlan({ open, modal, journal, records }) {
       .forEach(b => (b.onclick = () => show(plan, saved, choices, +b.dataset.day)))
     $('planEdit').onclick = () => {
       if (saved || confirm('미리보기를 닫고 조건을 바꿀까요?')) setup(plan.settings)
+    }
+    if ($('backWeek')) $('backWeek').onclick = () => show(current, true)
+    if (saved) {
+      $('adaptNext').onclick = () => {
+        try {
+          const next = adaptWeek(plan, journal.manual(), records())
+          const { choices } = recommend(next.settings, journal.manual(), records())
+          const byName = new Map(choices.map(x => [x.title, x]))
+          for (const d of next.schedule) for (const x of d.items) byName.set(x.title, x)
+          show(next, false, [...byName.values()], 0)
+        } catch (e) {
+          $('logError').textContent = e.message
+        }
+      }
+      if ($('restoreWeek'))
+        $('restoreWeek').onclick = () => {
+          const previous = journal.previousPlan()
+          if (
+            confirm('이전 계획으로 바꿀까요? 일지와 루틴은 그대로 유지됩니다.') &&
+            journal.savePlan(previous)
+          ) {
+            current = previous
+            show(current, true)
+          }
+        }
     }
     if (!saved) {
       $('myPlan')
@@ -362,7 +491,10 @@ export function openPlan({ open, modal, journal, records }) {
         if (journal.addRoutine(name, names)) $('saveRoutine').textContent = '루틴 추가 완료'
       }
       $('dropPlan').onclick = () => {
-        if (confirm('이 계획만 삭제할까요? 일지와 루틴은 유지됩니다.') && journal.savePlan(null)) {
+        if (
+          confirm('현재 계획과 되돌리기용 이전 계획을 삭제할까요? 일지와 루틴은 유지됩니다.') &&
+          journal.savePlan(null)
+        ) {
           current = null
           setup()
         }

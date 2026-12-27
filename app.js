@@ -1,5 +1,8 @@
 // © 2026 영쌤클래스 · 교육용으로 제작 · 무단 복제·재배포 금지
-import { openPlan, modeOf } from './planner.js'
+import { openEquipment } from './equipment.js'
+import { insight } from './insight.js'
+import { openGuidePair } from './guidePair.js'
+import { openPlan, modeOf, todayPlan } from './planner.js'
 import { openLive } from './live.js'
 import { avg, clamp, nearest, sideOf, measure, restore, note } from './engine.js'
 import { patterns, checks, allowedFocus, focusOf, patternConfig, patternOf, choicesFor } from './patterns.js'
@@ -88,7 +91,7 @@ click('settings', () => {
       $('explain').textContent +
       '</p><p>' +
       note +
-      '</p><small>FORM LAB v0.20.0 · 분석은 이 기기에서 진행됩니다. 마이에서 Google Drive 백업을 선택할 수 있습니다.<br>© 2026 영쌤클래스 · 교육용으로 제작 · 무단 복제·재배포 금지</small>'
+      '</p><small>FORM LAB v0.25.0 · 분석은 이 기기에서 진행됩니다. 마이에서 Google Drive 백업을 선택할 수 있습니다.<br>© 2026 영쌤클래스 · 교육용으로 제작 · 무단 복제·재배포 금지</small>'
   )
   $('fps').onchange = e => {
     fps = clamp(+e.target.value || 25, 1, 240)
@@ -191,7 +194,7 @@ function updateHome() {
   const sport = $('sport').value,
     custom = sport === 'custom',
     p = homePattern()
-  put('picked', custom ? p?.label || '자동' : profiles[sport][0])
+  put('picked', custom ? $('homeName').value.trim() || p?.label || '자동' : profiles[sport][0])
   $('presetBox').hidden = custom
   $('customSetup').hidden = !custom
   $('byPattern').setAttribute('aria-pressed', String(custom))
@@ -212,6 +215,7 @@ $('sport').onchange = () => {
   if ($('sport').value !== 'custom') preset = $('sport').value
   updateHome()
 }
+$('homeName').oninput = updateHome
 $('homePattern').onchange = updateHome
 click('byPattern', () => {
   $('sport').value = 'custom'
@@ -680,6 +684,15 @@ function updateSessions() {
 }
 function dashboard() {
   const sets = allSets(journal.manual(), sessions)
+  const plan = todayPlan(journal.plan(), sets)
+  put('todayHeading', plan?.title || '나의 운동 계획')
+  put('todayDetail', plan?.subtitle || '목표에 맞는 7일 루틴 만들기')
+  $('planRing').style.setProperty('--arc', plan?.total ? (plan.done / plan.total) * 360 + 'deg' : '0deg')
+  $('planAction').textContent = plan ? '계획 보기' : '시작하기'
+  $('todayLive').hidden = !plan?.next
+  $('todayLive').onclick = () => {
+    if (plan?.next) openLive({ open, modal, journal, ...plan.next, goal: plan.next.reps })
+  }
   showLoadReport(sets)
   for (const [id, content] of Object.entries(
     summaryCards(
@@ -1528,9 +1541,11 @@ $('sceneLinks').onclick = e => {
   $('player').scrollIntoView({ block: 'start' })
 }
 function showPersonal(s) {
+  $('insight').hidden = !stats.length
   $('personal').hidden = !stats.length
   if (!stats.length) {
     html('personal', '')
+    html('insight', '')
     return
   }
   const current = v ? journal.attach(s) : { ...s, log: trial }
@@ -1546,6 +1561,27 @@ function showPersonal(s) {
         .at(-1)
     : null
   const q = quality(stats, rows, key, scale, report.findings)
+  const tip = insight({ current, history: v ? sessions : [], scenes, stats, rows, key, scale })
+  html('insight', tip.html)
+  click('insightJump', () => {
+    clearGhost()
+    overlay = $('coaching').checked = true
+    jump(tip.lead?.t ?? stats[tip.index].c)
+    preferred = tip.lead || null
+    draw()
+    $('player').scrollIntoView({ block: 'start' })
+  })
+  if (tip.unique)
+    click('outlierJump', () => {
+      clearGhost()
+      review(tip.unique.i)
+      $('player').scrollIntoView({ block: 'start' })
+    })
+  click('openGuidePair', () => {
+    pause()
+    clearGhost()
+    openGuidePair({ open, modal, state, stats, base, url, index: tip.index, scenes })
+  })
   html('personal', personalPanel(current, before, q, !v))
   click('attachSet', async () => {
     pause()
@@ -2167,6 +2203,32 @@ async function record(recent) {
     downloadRecord(data)
   })
 }
+function scanEquipment() {
+  openEquipment({
+    open,
+    modal,
+    journal,
+    apply: ({ title, mode }, live) => {
+      if (mode.startsWith('sport-')) {
+        preset = mode.slice(6)
+        $('sport').value = preset
+      } else {
+        $('sport').value = 'custom'
+        $('homePattern').value = mode
+      }
+      $('homeName').value = mode.startsWith('sport-') ? '' : title
+      updateHome()
+      if (live) openLive({ open, modal, journal, mode, title, equipment: '머신' })
+      else {
+        modal.close()
+        view('newSet')
+      }
+    }
+  })
+}
+for (const id of ['scanEquipment', 'setupMachine']) click(id, scanEquipment)
+click('planGrowth', startPlan)
+click('setupLive', startLive)
 function startLive() {
   const cfg = homeConfig()
   openLive({
@@ -2296,6 +2358,8 @@ click('movie', async () => {
 })
 
 $('upload').disabled = $('demo').disabled = false
+if (location.hash === '#machine') scanEquipment()
+if (location.hash === '#coach') demo('custom', 'row')
 if (location.hash === '#live') startLive()
 if (location.hash === '#plan') startPlan()
 if (location.hash === '#analyze') view('newSet')

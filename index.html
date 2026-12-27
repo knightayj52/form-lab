@@ -30,14 +30,20 @@
 
 <div class="coverCopy"><div class="kicker"><i></i> FORM CHECK</div>
 <h1>운동 자세<br><em>분석</em></h1>
-<button id="quickDemo" data-i="demo">스쿼트 예시</button></div>
+<button id="quickDemo" data-i="demo">코칭 체험</button></div>
 </section>
-<div class="capture"><button class="cta" id="shoot" data-i="camera">촬영하기</button><button id="library" data-i="gallery">영상 선택</button></div>
-<div class="twoCoach shortcuts"><button id="openLive" data-i="scan">실시간 코치</button><button id="openPlan" data-i="calendar">나의 운동 계획</button></div>
+<div class="startGrid">
+<button class="cta" id="openLive" data-i="scan">실시간 코치</button>
+<button id="library" data-i="gallery">영상 선택</button>
+<button id="shoot" data-i="camera">촬영하기</button>
+<button id="scanEquipment" data-i="bar">기구 인식</button></div>
 <button class="lineAction" id="customize"><i data-i="tune"></i><span>움직임 유형 · 종목 선택</span><small id="picked">자동</small><i data-i="arrow"></i></button>
 <div id="resume" hidden><button class="wide" id="back" data-i="play">진행 중인 분석 열기</button></div>
 </div>
 <div class="overview">
+<section id="todayCard">
+<button id="openPlan" aria-label="나의 운동 계획"><i id="planRing" data-i="calendar"></i><span><b id="todayHeading">나의 운동 계획</b><small id="todayDetail">목표에 맞는 7일 루틴 만들기</small></span><strong id="planAction">시작하기</strong><i data-i="arrow"></i></button>
+<button class="wide" id="todayLive" data-i="scan" hidden>이 운동으로 코치 시작</button></section>
 <section class="weekCard"><div class="between"><h2>이번 주 운동</h2><button class="plain" id="seeStats" data-i="trend">성장 보기</button></div>
 <div id="week"></div><button id="openLog" class="wide" data-i="calendar">운동 일지 · 세트 기록</button></section>
 <section class="recent"><div class="between"><h2>최근 분석</h2><button class="plain" id="seeAll">전체 보기</button></div>
@@ -48,6 +54,7 @@
 </main>
 <main class="wrap sub" id="newSet" hidden>
 <div class="pageTitle"><div class="kicker">NEW SESSION</div><h1>새 운동 분석</h1></div>
+<div class="twoCoach shortcuts"><button id="setupMachine" data-i="bar">기구 사진 인식</button><button id="setupLive" data-i="scan">실시간 코치</button></div>
 <section class="box intro" id="drop">
 <div class="switcher" aria-label="분석 방식"><button id="byPattern" aria-pressed="true">움직임 유형</button><button id="bySport" aria-pressed="false">종목 선택</button></div>
 <label class="sport" id="presetBox" hidden>운동 선택<select id="sport" aria-label="운동 선택"></select></label>
@@ -71,6 +78,7 @@
 <section class="box"><div class="between"><h2>운동 성장 리포트</h2><button id="tryReport">예시 보기</button></div>
 <p id="exampleNotice" hidden>예시 리포트 · 모의 세트 3개입니다. 내 기록에는 저장되지 않습니다.</p>
 <div id="trends"></div></section>
+<button id="planGrowth" class="wide" data-i="calendar">운동 계획과 다음 주 조정</button>
 <button id="showHistory" class="wide" data-i="calendar">전체 기록 보기</button>
 </main>
 <main class="wrap sub" id="account" hidden>
@@ -100,7 +108,7 @@
 </section>
 <section class="box"><h2>앱 관리</h2>
 <button id="install" class="lineAction"><i data-i="home"></i><span>홈 화면에 설치</span><i data-i="arrow"></i></button>
-<button id="preferences" class="lineAction"><i data-i="settings"></i><span>설정 및 도움말</span><small>v0.20.0</small><i data-i="arrow"></i></button>
+<button id="preferences" class="lineAction"><i data-i="settings"></i><span>설정 및 도움말</span><small>v0.25.0</small><i data-i="arrow"></i></button>
 <details><summary>개인정보와 기록 관리</summary><p>로그인 후 이 브라우저에 계정별로 저장합니다. 새로 열면 다시 로그인하세요. 로그아웃해도 기기와 Drive의 기록은 삭제되지 않습니다. 기록을 지우려면 운동 기록 → 영상 기록에서 기기 사본을 삭제하고 Drive 설정의 앱 관리에서 숨겨진 앱 데이터를 별도로 삭제하세요. 직접 저장한 영상은 내 드라이브에서 관리하세요.</p><a class="green" href="https://myaccount.google.com/connections" target="_blank" rel="noopener">Google 계정에서 권한 관리 ↗</a></details>
 </section>
 </main>
@@ -117,7 +125,7 @@
 <label id="dirBox">시작 후 <select id="direction"><option value="0">자동</option><option value="1">증가 ↓</option><option value="-1">감소 ↑</option></select></label>
 <label id="autoBox"><input id="autoSide" type="checkbox" checked>좌우 자동 선택</label></div>
 <small id="configHelp"></small><div id="suggestions" hidden></div></details>
-<div class="tabs" id="jumps"><button data-jump="player">영상</button><button data-jump="feedback">피드백</button><button data-jump="repBox">반복</button><button data-jump="plotBox">그래프</button><button id="compareNav" data-i="compare">비교</button></div>
+<div class="tabs" id="jumps"><button data-jump="player">영상</button><button data-jump="insight">맞춤 코치</button><button data-jump="feedback">피드백</button><button data-jump="repBox">반복</button><button data-jump="plotBox">그래프</button><button id="compareNav" data-i="compare">비교</button></div>
 <div class="layout">
 <div class="left">
 <section class="player" id="player"><div id="stage">
@@ -127,6 +135,7 @@
 <div class="controls"><div id="bands"></div><input type="range" id="scrub" min="0" max="1" step="any" value="0" aria-label="영상 탐색">
 <div class="row"><button class="icon" id="prev" data-i="prev" aria-label="이전 프레임"></button><button class="icon cta" id="play" data-i="play" aria-label="재생"></button><button class="icon" id="next" data-i="next" aria-label="다음 프레임"></button>
 <output id="clock"></output><select id="rate" aria-label="재생 속도"><option value="0.1">0.1×</option><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option selected value="1">1×</option><option value="2">2×</option></select><button id="loop" class="icon" data-i="loop" aria-label="구간 반복"></button><button class="icon" id="full" data-i="full" aria-label="전체 화면"></button></div></div></section>
+<section id="insight" class="box" hidden></section>
 <section id="scenePanel" hidden>
 <div class="title"><h3>코칭 장면</h3><label><input type="checkbox" id="coaching" checked> 궤적과 교정 표시</label></div>
 <div id="sceneLinks" class="sceneLinks"></div>

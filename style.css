@@ -2807,3 +2807,344 @@ nav button,
     font-size: 12px;
   }
 }
+/* 홈과 운동 중 빠른 실행 */
+.startGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 9px;
+  margin: 14px 0 4px;
+}
+.startGrid button {
+  flex-direction: column;
+  min-width: 0;
+  min-height: 85px;
+  gap: 9px;
+  border-radius: 17px;
+  font-size: 14px;
+  padding: 10px 0;
+  letter-spacing: -0.04em;
+}
+.startGrid button:not(.cta) {
+  background: #191c20;
+  border-color: #292e33;
+}
+.startGrid svg {
+  width: 25px;
+  height: 25px;
+}
+.startGrid button:not(.cta) svg {
+  color: #c8d4e1;
+}
+#picked {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  max-width: 38%;
+}
+#todayCard {
+  padding: 15px;
+  border-radius: 20px;
+  background: linear-gradient(115deg, #20291c, #161a1a);
+  border: 1px solid #35432b;
+  margin: 0 0 14px;
+}
+#openPlan {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  gap: 9px;
+  padding: 0;
+  background: none;
+  border: 0;
+  width: 100%;
+  text-align: left;
+}
+#openPlan span {
+  display: grid;
+  gap: 3px;
+}
+#openPlan span > * {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+#openPlan b {
+  font-size: 17px;
+}
+#openPlan small {
+  font-weight: 500;
+  font-size: 13px;
+  color: #c1ccb9;
+}
+#openPlan strong,
+#openPlan i {
+  font-size: 13px;
+  color: var(--lime);
+}
+#openPlan svg {
+  width: 15px;
+  height: 15px;
+}
+#planRing {
+  border-radius: 50%;
+  width: 45px;
+  height: 45px;
+  position: relative;
+  background: conic-gradient(var(--lime) var(--arc, 0deg), #43523b 0);
+  display: grid;
+  place-items: center;
+}
+#openPlan #planRing svg {
+  width: 39px;
+  height: 39px;
+  padding: 9px;
+  background: #20291c;
+  border-radius: 50%;
+}
+#todayLive {
+  background: #2b3826;
+  color: var(--lime);
+  margin: 10px 0 0;
+}
+#planGrowth {
+  margin: 12px 0;
+}
+#insight {
+  background: linear-gradient(140deg, #1b2320, #14181b);
+  border: 1px solid #354638;
+  scroll-margin-top: 118px;
+  display: grid;
+  gap: 12px;
+  margin-top: 14px;
+  overflow-wrap: anywhere;
+}
+#insight h3,
+#insight p {
+  margin: 0;
+}
+#insight h3 {
+  font-size: 19px;
+}
+#insight p {
+  color: #dbe3e6;
+  font-size: 14px;
+  line-height: 1.65;
+}
+#insight p:empty {
+  display: none;
+}
+#insight button,
+.phaseBtns button,
+.journal button {
+  min-height: 44px;
+}
+#insight .twoCoach button {
+  padding: 5px;
+  font-size: 14px;
+}
+.coachTop,
+.phaseBtns {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.miniTag {
+  font-size: 12px;
+  font-weight: 750;
+  background: #304122;
+  color: var(--lime);
+  border-radius: 24px;
+  padding: 4px 11px;
+}
+.nextCue {
+  display: grid;
+  gap: 4px;
+  padding-left: 12px;
+  border-left: 3px solid var(--lime);
+  font-size: 15px;
+}
+.nextCue b {
+  color: var(--lime);
+  font-size: 13px;
+}
+.why summary {
+  cursor: pointer;
+  color: #cbd7da;
+  font-size: 14px;
+  padding: 5px 0;
+}
+.why > * {
+  margin-top: 8px !important;
+}
+#plateRemember {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+}
+#plateRemember input {
+  width: 21px;
+  height: 21px;
+  min-height: 0;
+  accent-color: var(--lime);
+}
+#machineMatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+#machineMatches:empty {
+  display: none;
+}
+#machineMatches button,
+.adaptAction {
+  color: var(--lime);
+  background: #23301e;
+}
+#platePreview {
+  width: 100%;
+  max-height: 24dvh;
+  object-fit: contain;
+  border-radius: 12px;
+  background: #111;
+}
+#pairLab {
+  gap: 10px;
+}
+.pairFrames > div {
+  position: relative;
+  overflow: hidden;
+  border-radius: 15px;
+  background: #060708;
+}
+.pairFrames b {
+  display: block;
+  font-size: 13px;
+  color: #dbe5e9;
+  padding: 9px 10px 0;
+}
+.pairFrames > div:first-child b {
+  color: var(--lime);
+}
+.pairFrames canvas {
+  width: 100%;
+  height: clamp(165px, 31dvh, 295px);
+  display: block;
+}
+.journal #pairSlider {
+  padding: 0;
+  margin: 0;
+  min-height: 24px;
+  accent-color: var(--lime);
+}
+.phaseBtns button {
+  flex: 1;
+  font-size: 14px;
+}
+#pairStatus:empty {
+  display: none;
+}
+#pairAdvice {
+  font-size: 14px;
+}
+#myPlan .planItem {
+  padding: 14px;
+}
+#myPlan .dayTabs {
+  position: sticky;
+  top: 55px;
+  background: var(--panel);
+  padding: 5px 0;
+  z-index: 1;
+}
+#myPlan .dayTabs button {
+  font-variant-numeric: tabular-nums;
+}
+#work .tabs {
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+#work .tabs button {
+  flex-shrink: 0;
+  min-height: 44px;
+  padding-inline: 11px;
+}
+#work .tabs [data-jump='insight'] {
+  color: var(--lime);
+}
+@media (max-width: 800px) {
+  .startGrid {
+    gap: 7px;
+    margin-top: 11px;
+  }
+  .startGrid button {
+    font-size: 13px;
+    min-height: 74px;
+    border-radius: 15px;
+    gap: 6px;
+  }
+  .startGrid svg {
+    width: 23px;
+    height: 23px;
+  }
+  #todayCard {
+    margin: 6px 0 12px;
+    padding: 13px 12px;
+    border-radius: 17px;
+  }
+  #home .cover {
+    height: clamp(174px, 49vw, 253px);
+  }
+  #home .cover h1 {
+    margin: 9px 0 13px;
+  }
+  #home .lineAction {
+    min-height: 48px;
+  }
+  #work .tabs {
+    gap: 3px;
+  }
+  #work .tabs button {
+    flex: 1 0 auto;
+    padding-inline: 4px;
+    font-size: clamp(12px, 3.5vw, 14px);
+    letter-spacing: -0.04em;
+  }
+  .journal input[type='date'] {
+    min-width: 0;
+    appearance: none;
+  }
+  #modal .journal .twoCoach select {
+    font-size: 16px;
+  }
+}
+@media (max-width: 360px) {
+  .startGrid {
+    gap: 5px;
+  }
+  .startGrid button {
+    font-size: 12px;
+    min-height: 69px;
+  }
+  #openPlan b {
+    font-size: 15px;
+  }
+  #openPlan small,
+  #openPlan strong {
+    font-size: 12px;
+  }
+  #openPlan {
+    gap: 6px;
+  }
+  #todayCard {
+    padding: 10px;
+  }
+  #planRing {
+    width: 40px;
+    height: 40px;
+  }
+  #openPlan #planRing svg {
+    width: 35px;
+    height: 35px;
+  }
+}
