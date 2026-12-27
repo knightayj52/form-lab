@@ -1,6 +1,6 @@
 // © 2026 영쌤클래스 · 교육용으로 제작 · 무단 복제·재배포 금지
 const prefix = 'form-lab-shell-',
-  cacheName = prefix + '080a'
+  cacheName = prefix + '0100a'
 const shell = [
   '',
   'index.html',
@@ -11,6 +11,10 @@ const shell = [
   'icon192.png',
   'icon512.png',
   'app.js',
+  'account.js',
+  'dashboard.js',
+  'drive.js',
+  'google-config.js',
   'media.js',
   'draw.js',
   'engine.js',

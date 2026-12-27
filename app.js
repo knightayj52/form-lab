@@ -8,7 +8,12 @@ import { timings, analyze, identity } from './media.js'
 import { icon, fmt, demoFrame, render, chart } from './draw.js'
 import { coach } from './coach.js'
 import { guideHtml, findingsHtml, historyGroups, historyPanel, groupKey, trendText, esc } from './views.js'
-import { keyOf, createSaver, saveSession, listSessions, loadSession, deleteSession } from './store.js'
+import { keyOf, createSaver, guest } from './store.js'
+import { summaryCards, samples, trends } from './dashboard.js'
+import { setupAccount } from './account.js'
+let db = guest,
+  sourceFile = null,
+  installPrompt = null
 const $ = id => document.getElementById(id),
   put = (id, txt) => ($(id).textContent = txt),
   html = (id, txt) => ($(id).innerHTML = txt)
@@ -32,6 +37,7 @@ function toast(s) {
 const modal = $('modal')
 function open(title, body, dual = false) {
   pause()
+  modal.scrollTop = 0
   modal.classList.toggle('dual', dual)
   put('modalTitle', title)
   html('body', body)
@@ -65,7 +71,7 @@ click('settings', () => {
       $('explain').textContent +
       '</p><p>' +
       note +
-      '</p><small>FORM LAB v0.8.0 · 로그인 없이 기기에서 처리됩니다. 분석 결과는 이 기기에만 저장됩니다.<br>© 2026 영쌤클래스 · 교육용으로 제작 · 무단 복제·재배포 금지</small>'
+      '</p><small>FORM LAB v0.10.0 · 분석은 이 기기에서 진행됩니다. 마이에서 Google Drive 백업을 선택할 수 있습니다.<br>© 2026 영쌤클래스 · 교육용으로 제작 · 무단 복제·재배포 금지</small>'
   )
   $('fps').onchange = e => {
     fps = clamp(+e.target.value || 25, 1, 240)
@@ -166,6 +172,7 @@ function updateHome() {
   const sport = $('sport').value,
     custom = sport === 'custom',
     p = homePattern()
+  put('picked', custom ? p?.label || '자동' : profiles[sport][0])
   $('presetBox').hidden = custom
   $('customSetup').hidden = !custom
   $('byPattern').setAttribute('aria-pressed', String(custom))
@@ -510,17 +517,85 @@ function motionFeedback(a, b) {
 const current = () => (state?.frames.length ? state.frames[nearest(state.frames, clock.time)] : null)
 function view(name) {
   pause()
-  $('home').hidden = name !== 'home'
-  $('work').hidden = name !== 'work'
-  for (const n of ['home', 'work']) $(n + 'Nav').classList.toggle('active', name === n)
-  $('resume').hidden = !state
+  for (const id of ['home', 'work', 'newSet', 'growth', 'account']) $(id).hidden = id !== name
+  for (const n of ['home', 'work', 'growth', 'account']) {
+    const tab = $(n + 'Nav'),
+      current = n === name || (name === 'newSet' && n === 'work')
+    tab.classList.toggle('active', current)
+    if (current) tab.setAttribute('aria-current', 'page')
+    else tab.removeAttribute('aria-current')
+  }
+  $('resume').hidden = $('resumeSet').hidden = !state
+  if (name === 'home' || name === 'growth') dashboard()
+  if (name === 'account') {
+    cloud.refresh()
+    cloud.prepare()
+  }
   window.scrollTo(0, 0)
   if (name === 'work') refresh(false)
 }
+function dashboard() {
+  for (const [id, content] of Object.entries(summaryCards(sessions))) html(id, content)
+  html('trends', trends(sessions))
+}
+$('trends').onchange = e => html('trends', trends(sessions, historyGroups(sessions)[+e.target.value]))
+$('trends').onclick = e => {
+  if (e.target.id === 'growthStart') view('newSet')
+}
+$('recentList').onclick = e => {
+  const btn = e.target.closest('button')
+  if (!btn) return
+  if (btn.id === 'firstSet') view('newSet')
+  else record(sessions[+btn.dataset.recent])
+}
+html('samples', samples())
+$('samples').onclick = e => {
+  const id = e.target.closest('[data-sample]')?.dataset.sample
+  if (id) demo('custom', id)
+}
+click('quickDemo', () => demo('squat'))
+for (const id of ['customize', 'allTypes']) click(id, () => view('newSet'))
+for (const id of ['accountNav', 'accountQuick']) click(id, () => view('account'))
+for (const id of ['growthNav', 'seeStats']) click(id, () => view('growth'))
+for (const id of ['seeAll', 'showHistory']) click(id, () => record())
+click('homeGuide', help)
+click('preferences', () => $('settings').click())
+addEventListener('beforeinstallprompt', e => {
+  e.preventDefault()
+  installPrompt = e
+})
+addEventListener('appinstalled', () => {
+  installPrompt = null
+  toast('홈 화면에 앱을 추가했습니다.')
+})
+click('install', async () => {
+  if (window.matchMedia('(display-mode: standalone)').matches || navigator.standalone)
+    return toast('이미 앱 화면으로 실행 중입니다.')
+  if (installPrompt) {
+    const prompt = installPrompt
+    installPrompt = null
+    await prompt.prompt()
+    return
+  }
+  open(
+    '홈 화면에 설치',
+    '<h3>iPhone · Safari</h3><p>공유 → 홈 화면에 추가 → 웹 앱으로 열기를 켜고 추가하세요.</p><h3>Android · Chrome</h3><p>오른쪽 위 메뉴에서 홈 화면에 추가 또는 앱 설치를 누르세요.</p><small>설치 전 중요한 기록은 내보내거나 백업하세요. 앱과 브라우저는 저장 공간이 다를 수 있습니다.</small>'
+  )
+})
+$('jumps').onclick = e => {
+  const id = e.target.closest('[data-jump]')?.dataset.jump
+  if (id) $(id).scrollIntoView({ block: 'start' })
+}
 click('homeNav', () => view('home'))
 click('brand', () => view('home'))
-click('back', () => view('work'))
-click('workNav', () => (state ? view('work') : choose()))
+for (const id of ['back', 'resumeSet']) click(id, () => view('work'))
+click('workNav', () => view(state && $('work').hidden ? 'work' : 'newSet'))
+click('library', choose)
+for (const id of ['shoot', 'shoot2']) click(id, () => $('cameraFile').click())
+$('cameraFile').onchange = e => {
+  load(e.target.files[0])
+  e.target.value = ''
+}
 function choose() {
   modal.close()
   $('file').click()
@@ -531,8 +606,8 @@ $('file').onchange = e => {
   load(e.target.files[0])
   e.target.value = ''
 }
-$('drop').ondragover = e => e.preventDefault()
-$('drop').ondrop = e => {
+$('home').ondragover = $('drop').ondragover = e => e.preventDefault()
+$('home').ondrop = $('drop').ondrop = e => {
   e.preventDefault()
   load(e.dataTransfer.files[0])
 }
@@ -553,6 +628,7 @@ function reset(data, video, table, src) {
   anchor = clock.segment = null
   mode = ''
   preview = null
+  $('config').open = !!video && !state.frames.length
   $('tools').open = false
   $('metric').value = 'knee'
   $('side').value = state.side
@@ -607,6 +683,7 @@ async function load(file) {
       URL.revokeObjectURL(src)
       return
     }
+    sourceFile = file
     reset(
       {
         name: file.name,
@@ -623,7 +700,7 @@ async function load(file) {
       src
     )
     // 같은 영상을 전에 분석했다면 저장해 둔 결과를 바로 이어서 보여 준다.
-    const earlier = await loadSession(keyOf(id)).catch(() => {
+    const earlier = await db.loadSession(keyOf(id)).catch(() => {
       toast('저장된 기록을 읽지 못했습니다. 분석 후 파일로 내보내세요.')
       return null
     })
@@ -643,11 +720,11 @@ async function load(file) {
     if (v === video) draw()
   }
 }
-click('demo', async () => {
+click('demo', () => demo($('sport').value, $('homePattern').value))
+async function demo(sport, pattern) {
   if (busy || !replaceOK() || !(await canLeave())) return
-  const sport = $('sport').value,
-    exercise = ['highrow', 'frontSquat', 'custom'].includes(sport) ? sport : 'squat'
-  const example = exercise === 'custom' ? (homePattern() ? $('homePattern').value : 'press') : null
+  const exercise = ['highrow', 'frontSquat', 'custom'].includes(sport) ? sport : 'squat'
+  const example = exercise === 'custom' ? (Object.hasOwn(patterns, pattern) ? pattern : 'press') : null
   const frames = Array.from({ length: 175 }, (_, i) =>
     example ? exampleFrame(i / 12, example) : demoFrame(i / 12, exercise)
   )
@@ -673,13 +750,14 @@ click('demo', async () => {
     const { rows, key } = describe(data)
     data.reps = cycles(rows, key, data.direction, data.id.height, example).reps
   }
+  sourceFile = null
   reset(data, null, null, '')
   if (example) {
     $('joint').value = String(defaultJoint())
     $('metric').value = key
   }
   jump(state.reps[0]?.c ?? 0)
-})
+}
 click('play', play)
 $('rate').onchange = () => {
   if (clock.playing) {
@@ -913,6 +991,7 @@ click('analyze', async () => {
         key === 'manual'
           ? '관절 분석 완료 · 원하는 구간을 표시하세요.'
           : '분석 완료 · ' + state.reps.length + '회 검출'
+    $('config').open = false
     completed = true
     end = state.reps[0]?.c ?? lo
   } catch (e) {
@@ -1180,7 +1259,14 @@ function refresh(save = true) {
     state.exercise === 'custom' && !typed() && key !== 'manual' && rows.some(x => Number.isFinite(x[key]))
       ? choicesFor(key, rows, scale)
       : []
+  put('configSummary', typed()?.label || metricName())
+  $('jumps').hidden = !stats.length
+  $('cloudOriginal').hidden = !v || !sourceFile
+  $('cloudOriginal').lastChild.textContent = cloud.canVideo()
+    ? '원본 영상 Drive에 저장'
+    : 'Drive 영상 저장 설정'
   $('suggestions').hidden = !suggested.length
+  if (suggested.length && state.signal === 'auto') $('config').open = true
   html(
     'suggestions',
     suggested.length
@@ -1409,7 +1495,8 @@ function recordOf() {
 // 분석이 바뀔 때마다 잠시 뒤 자동 저장한다. 예시 체험은 저장하지 않는다.
 const saver = createSaver(
   async ({ summary, record }) => {
-    await saveSession(summary, record)
+    await db.saveSession(summary, record)
+    cloud.changed(summary)
     await loadSessions()
   },
   ({ failure, removed }) => {
@@ -1431,10 +1518,72 @@ async function canLeave() {
     confirm('저장하지 못한 기록이 있습니다. 이대로 닫으면 변경 사항이 사라집니다. 계속할까요?')
   )
 }
-const loadSessions = () =>
-  listSessions()
-    .then(list => (sessions = list))
-    .catch(() => (sessions = []))
+async function loadSessions() {
+  const current = db
+  const list = await current.listSessions().catch(() => [])
+  if (current === db) {
+    sessions = list
+    dashboard()
+  }
+}
+const cloud = setupAccount({
+  flush,
+  reload: loadSessions,
+  activeKey: () => state && keyOf(state.id),
+  toast,
+  canSwitch: () =>
+    !busy &&
+    (!state ||
+      confirm('계정을 전환하면 현재 분석 화면이 닫힙니다. 저장된 기록은 기존 공간에 남습니다. 계속할까요?')),
+  async switchTo(next) {
+    if (!(await flush()) || busy || modal.open || $('account').hidden) {
+      toast('분석과 저장을 마친 후 마이에서 다시 시도하세요.')
+      return false
+    }
+    pause()
+    saver.reset()
+    if (v) v.onseeked = null
+    if (url) URL.revokeObjectURL(url)
+    url = ''
+    sourceFile = v = state = preview = null
+    rows = []
+    stats = []
+    history = []
+    sessions = []
+    issues = []
+    report = { findings: [], counts: { good: 0, warn: 0, info: 0 }, note: '' }
+    for (const k of [
+      'workTitle',
+      'filename',
+      'summary',
+      'feedback',
+      'reps',
+      'steps',
+      'angles',
+      'issues',
+      'suggestions'
+    ])
+      html(k, '')
+    for (const k of ['view', 'plot']) $(k).getContext('2d').clearRect(0, 0, $(k).width, $(k).height)
+    $('resume').hidden = $('resumeSet').hidden = true
+    $('homeName').value = $('customName').value = ''
+    $('sport').value = 'custom'
+    $('homePattern').value = 'auto'
+    preset = 'squat'
+    updateHome()
+    db = next
+    await loadSessions()
+    return true
+  }
+})
+click('cloudOriginal', async () => {
+  if (!cloud.canVideo()) {
+    view('account')
+    toast('마이에서 영상 저장을 연결하세요. 로그인 시에는 원본을 다시 열어야 합니다.')
+    return
+  }
+  if (sourceFile) await cloud.saveVideo(sourceFile, sourceFile.name, '원본 영상')
+})
 loadSessions()
 addEventListener('pagehide', flush)
 document.addEventListener('visibilitychange', () => {
@@ -1451,6 +1600,7 @@ function applyRecord(data) {
   clock.loop = false
   $('lo').value = state.lo
   $('hi').value = state.hi
+  $('config').open = false
   sync()
   compute()
   $('joint').value = String(defaultJoint())
@@ -1467,11 +1617,13 @@ function downloadRecord(data) {
   a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 30000)
 }
-async function record() {
+async function record(recent) {
   pause()
   await flush()
   await loadSessions()
-  let chosen = (state && sessions.find(s => s.key === keyOf(state.id))) || sessions[0]
+  let chosen = recent?.key
+    ? recent
+    : (!$('work').hidden && state && sessions.find(s => s.key === keyOf(state.id))) || null
   let filter = chosen ? groupKey(chosen) : null
   open(
     '운동 기록',
@@ -1500,6 +1652,12 @@ async function record() {
   $('export').disabled = !state?.frames.length
   $('restore').disabled = !state
   const panel = $('historyPanel')
+  if (recent?.key) {
+    const row = Array.from(panel.querySelectorAll('[data-backup]'))
+      .find(b => b.dataset.backup === recent.key)
+      ?.closest('details')
+    if (row) row.open = true
+  }
   panel.onchange = e => {
     if (e.target.id !== 'trendFilter') return
     chosen = historyGroups(sessions)[+e.target.value]
@@ -1512,7 +1670,7 @@ async function record() {
       backup.disabled = true
       try {
         const key = backup.dataset.backup,
-          data = await loadSession(key)
+          data = await db.loadSession(key)
         if (!data) throw Error()
         downloadRecord({ ...data, summary: sessions.find(item => item.key === key) })
       } catch {
@@ -1523,9 +1681,14 @@ async function record() {
       return
     }
     const button = e.target.closest('[data-del]')
-    if (!button || !confirm('이 기록을 기기에서 삭제할까요? 되돌릴 수 없습니다.')) return
+    if (
+      !button ||
+      !confirm('이 기록을 기기에서 삭제할까요? 기기 삭제는 취소할 수 없으며 Drive 백업은 남습니다.')
+    )
+      return
     try {
-      await deleteSession(button.dataset.del)
+      await db.deleteSession(button.dataset.del)
+      cloud.removed(button.dataset.del)
       if (state && keyOf(state.id) === button.dataset.del) {
         saver.reset(true)
         modal.close()
@@ -1611,6 +1774,26 @@ click('movie', async () => {
         note +
         '</p><a class="green" id="downloadMovie">영상 내려받기</a>'
     )
+    if (cloud.canVideo()) {
+      const send = document.createElement('button')
+      send.textContent = '분석 영상 Drive에 저장'
+      send.className = 'wide'
+      send.onclick = async () => {
+        send.disabled = true
+        send.textContent = 'Drive 전송 확인 중…'
+        const ok = await cloud.saveVideo(blob, '분석-' + Date.now() + '.' + ext, '분석 영상')
+        send.textContent = ok ? 'Drive에 저장 완료' : '분석 영상 Drive에 저장'
+        send.disabled = ok
+        if (!ok && send.isConnected) put('movieStatus', $('cloudMessage').textContent)
+      }
+      const msg = document.createElement('p')
+      msg.id = 'movieStatus'
+      $('body').append(send, msg)
+    } else
+      $('body').insertAdjacentHTML(
+        'beforeend',
+        '<p>Drive에도 저장하려면 마이에서 영상 저장을 연결한 뒤 분석 영상을 만드세요.</p>'
+      )
     $('downloadMovie').href = link
     $('downloadMovie').download = 'FORM-LAB-' + state.exercise + '.' + ext
     modal.addEventListener('close', () => URL.revokeObjectURL(link), { once: true })
@@ -1624,3 +1807,6 @@ click('movie', async () => {
 })
 
 $('upload').disabled = $('demo').disabled = false
+if (location.hash === '#analyze') view('newSet')
+if (location.hash === '#growth') view('growth')
+if (location.hash === '#account') view('account')

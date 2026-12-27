@@ -1,1 +1,3 @@
-{"name":"FORM LAB · 운동 자세 분석","short_name":"FORM LAB","scope":"./","start_url":"./","display":"standalone","background_color":"#0b0c0e","theme_color":"#0b0c0e","icons":[{"src":"icon192.png","sizes":"192x192","type":"image/png"},{"src":"icon512.png","sizes":"512x512","type":"image/png"}]}
+{"copyright":"© 2026 영쌤클래스 · 교육용으로 제작 · 무단 복제·재배포 금지",
+"id":"./","lang":"ko","shortcuts":[{"name":"새 운동 분석","url":"./#analyze"},{"name":"나의 성장","url":"./#growth"}],
+"name":"FORM LAB · 운동 자세 분석","short_name":"FORM LAB","scope":"./","start_url":"./","display":"standalone","background_color":"#0b0c0e","theme_color":"#0b0c0e","icons":[{"src":"icon192.png","sizes":"192x192","type":"image/png"},{"src":"icon512.png","sizes":"512x512","type":"image/png"}]}
