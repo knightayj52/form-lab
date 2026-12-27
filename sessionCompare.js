@@ -1,4 +1,5 @@
 // © 2026 영쌤클래스 · 교육용으로 제작 · 무단 복제·재배포 금지
+import { pairFilm } from './share.js'
 import { measure, restore, nearest, good } from './engine.js'
 import { metrics } from './squat.js'
 import { describe, summarize, relativeWidth, torsoScale, unit } from './motion.js'
@@ -183,7 +184,7 @@ export function compareSessions({ list, open, modal, snapshot, active, demo = fa
       esc(groupLabel(list[0])) +
       '</small><div class="pairGrid">' +
       columns +
-      '</div><input type="range" min="0" max="100" value="0" aria-label="두 동작 진행률"><div class="pairControls"><button data-at="0">시작</button><button data-at="50">전환</button><button data-at="100">끝</button><button class="cta" id="pairPlay">함께 재생</button></div><label class="pairFit"><input type="checkbox" checked>동작에 맞춰 확대</label><small role="status" id="pairStatus"></small><div class="reportChange" id="pairChanges"></div><div class="reportNotes" id="pairNotes"></div><small>두 반복의 시작·전환점·끝을 맞춰 재생합니다. 시간은 원본 기준입니다. 이동 폭은 몸통 길이를 100%로 봅니다. 같은 방향과 중량에서 비교하세요. ' +
+      '</div><input type="range" min="0" max="100" value="0" aria-label="두 동작 진행률"><div class="pairControls"><button data-at="0">시작</button><button data-at="50">전환</button><button data-at="100">끝</button><button class="cta" id="pairPlay">함께 재생</button></div><label class="pairFit"><input type="checkbox" checked>동작에 맞춰 확대</label><small role="status" id="pairStatus"></small><button class="wide" id="savePair">비교 영상 저장 · 9:16</button><a class="green" hidden id="pairDownload">비교 영상 내려받기</a><div class="reportChange" id="pairChanges"></div><div class="reportNotes" id="pairNotes"></div><small>두 반복의 시작·전환점·끝을 맞춰 재생합니다. 시간은 원본 기준입니다. 이동 폭은 몸통 길이를 100%로 봅니다. 같은 방향과 중량에서 비교하세요. ' +
       (demo
         ? '모의 관절로 만든 예시입니다.'
         : '원본을 연결하면 관절 아래에 영상이 표시됩니다. 이 창을 닫으면 연결이 해제됩니다.') +
@@ -207,6 +208,14 @@ export function compareSessions({ list, open, modal, snapshot, active, demo = fa
       info: el.querySelector('.fileState')
     }
   })
+  const save = root.querySelector('#savePair'),
+    link = root.querySelector('#pairDownload')
+  let exporting = null
+  function discard() {
+    if (!link.hidden) URL.revokeObjectURL(link.href)
+    link.hidden = true
+    link.removeAttribute('href')
+  }
   let closed = false,
     playing = false,
     timer,
@@ -234,20 +243,21 @@ export function compareSessions({ list, open, modal, snapshot, active, demo = fa
       s.info.textContent = ''
     }
   }
-  async function paint() {
+  async function paint(film = false) {
     if (!ready()) return
     seek?.abort()
     const task = (seek = new AbortController())
     const times = sides.map(s => phaseTime(chosen(s), +slider.value))
     try {
       await Promise.all(sides.map((s, i) => s.video && seekVideo(s.video, times[i], task.signal)))
-      if (task.signal.aborted) return
+      task.signal.throwIfAborted()
       sides.forEach((s, i) => {
         const { record, key, base } = s.data,
           rep = chosen(s),
           frame = comparisonFrame(record.frames, times[i])
         const side = rep.arm === '오른팔' ? 1 : rep.arm === '왼팔' ? 0 : base
         render(s.canvas, s.video, frame, record.frames, {
+          rect: film ? { width: 170, height: 298 } : undefined,
           dimensions: record.id,
           crop: fit.checked ? s.data.crop : null,
           pointsOnly: true,
@@ -272,6 +282,7 @@ export function compareSessions({ list, open, modal, snapshot, active, demo = fa
           }, 80)
       }
     } catch (err) {
+      if (film) throw err
       if (task.signal.aborted) return
       stop()
       status.textContent = err.message
@@ -290,6 +301,7 @@ export function compareSessions({ list, open, modal, snapshot, active, demo = fa
         return
       }
       release(s.video)
+      discard()
       s.video = video
       s.button.textContent = '원본 해제'
       s.info.textContent = file.name
@@ -303,9 +315,10 @@ export function compareSessions({ list, open, modal, snapshot, active, demo = fa
   }
   const paragraphs = lines => lines.map(line => '<p>' + esc(line) + '</p>').join('')
   function refresh() {
+    discard()
     stop()
     if (!ready()) return
-    play.disabled = slider.disabled = false
+    save.disabled = play.disabled = slider.disabled = false
     const [a, b] = sides.map(chosen)
     root.querySelector('#pairChanges').innerHTML =
       '<h3>선택한 반복의 차이</h3>' + paragraphs(repChanges(a, b, sides[0].data.key))
@@ -318,7 +331,8 @@ export function compareSessions({ list, open, modal, snapshot, active, demo = fa
     stop()
     seek?.abort()
     reset(s)
-    play.disabled = slider.disabled = true
+    discard()
+    save.disabled = play.disabled = slider.disabled = true
     root.querySelector('#pairChanges').textContent = ''
     root.querySelector('#pairNotes').textContent = ''
     const summary = list[s.set.selectedIndex]
@@ -358,6 +372,7 @@ export function compareSessions({ list, open, modal, snapshot, active, demo = fa
         stop()
         seek?.abort()
         release(s.video)
+        discard()
         s.video = null
         s.info.textContent = ''
         s.button.textContent = '원본 연결'
@@ -371,6 +386,7 @@ export function compareSessions({ list, open, modal, snapshot, active, demo = fa
     load(s)
   }
   fit.onchange = () => {
+    discard()
     stop()
     paint()
   }
@@ -392,7 +408,63 @@ export function compareSessions({ list, open, modal, snapshot, active, demo = fa
     play.textContent = '일시 정지'
     paint()
   }
+  save.onclick = async () => {
+    if (exporting) {
+      exporting.abort()
+      seek?.abort()
+      return
+    }
+    if (!ready() || sides.some(s => s.button?.disabled)) {
+      status.textContent = '원본 확인이 끝난 후 다시 시도하세요.'
+      return
+    }
+    stop()
+    discard()
+    const previous = slider.value
+    const controls = [...root.querySelectorAll('input,button,select')].filter(b => b !== save && !b.disabled)
+    controls.forEach(b => (b.disabled = true))
+    const ctl = (exporting = new AbortController())
+    const cancel = () => {
+      if (document.hidden) {
+        ctl.abort()
+        seek?.abort()
+      }
+    }
+    document.addEventListener('visibilitychange', cancel)
+    let message
+    try {
+      const result = await pairFilm({
+        sides,
+        demo,
+        signal: ctl.signal,
+        details: repChanges(...sides.map(chosen), sides[0].data.key),
+        frame: async p => {
+          slider.value = p
+          save.textContent = '저장 중 ' + p + '% · 취소'
+          await paint(true)
+        }
+      })
+      if (closed) return
+      link.href = URL.createObjectURL(result.blob)
+      link.download = 'FORM-LAB-compare.' + result.ext
+      link.hidden = false
+      message = '무음 비교 영상이 준비되었습니다.'
+    } catch (e) {
+      message = ctl.signal.aborted ? '저장을 취소했습니다.' : e.message
+    } finally {
+      document.removeEventListener('visibilitychange', cancel)
+      exporting = null
+      if (!closed) {
+        save.textContent = '비교 영상 저장 · 9:16'
+        slider.value = previous
+        await paint()
+        controls.forEach(b => (b.disabled = false))
+        status.textContent = message
+      }
+    }
+  }
   const resize = () => {
+    if (exporting) return
     stop()
     paint()
   }
@@ -402,6 +474,8 @@ export function compareSessions({ list, open, modal, snapshot, active, demo = fa
     'close',
     () => {
       closed = true
+      exporting?.abort()
+      discard()
       stop()
       seek?.abort()
       sides.forEach(reset)

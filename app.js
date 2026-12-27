@@ -11,8 +11,20 @@ import { coach } from './coach.js'
 import { guideHtml, findingsHtml, historyGroups, historyPanel, groupKey, trendText, esc } from './views.js'
 import { keyOf, createSaver, guest } from './store.js'
 import { summaryCards, samples, trends } from './dashboard.js'
-import { compareSessions } from './sessionCompare.js'
+import { compareSessions, movementBox } from './sessionCompare.js'
 import { compatible, reportGroups, reportKey, growthReport, exampleSets } from './growth.js'
+import {
+  conditionLabel,
+  createJournal,
+  localDay,
+  selectConditions,
+  allSets,
+  performance as loadStats,
+  volumeText
+} from './journal.js'
+import { quality, qualityLines, personalPanel, mission, cues } from './personal.js'
+import { card, savePdf } from './share.js'
+import { chronological } from './growth.js'
 import { setupAccount } from './account.js'
 let db = guest,
   sourceFile = null,
@@ -74,7 +86,7 @@ click('settings', () => {
       $('explain').textContent +
       '</p><p>' +
       note +
-      '</p><small>FORM LAB v0.16.0 · 분석은 이 기기에서 진행됩니다. 마이에서 Google Drive 백업을 선택할 수 있습니다.<br>© 2026 영쌤클래스 · 교육용으로 제작 · 무단 복제·재배포 금지</small>'
+      '</p><small>FORM LAB v0.18.0 · 분석은 이 기기에서 진행됩니다. 마이에서 Google Drive 백업을 선택할 수 있습니다.<br>© 2026 영쌤클래스 · 교육용으로 제작 · 무단 복제·재배포 금지</small>'
   )
   $('fps').onchange = e => {
     fps = clamp(+e.target.value || 25, 1, 240)
@@ -539,8 +551,142 @@ function view(name) {
   window.scrollTo(0, 0)
   if (name === 'work') refresh(false)
 }
+let rawSessions = [],
+  reference = null,
+  trial = null,
+  priorRate = '1',
+  loadTitle = ''
+function clearGhost() {
+  if (reference) {
+    $('rate').value = priorRate
+    clock.loop = false
+  }
+  reference = null
+  $('stopGhost').hidden = true
+}
+click('stopGhost', () => {
+  pause()
+  clock.loop = false
+  clearGhost()
+  draw()
+})
+const exportError = err => toast(err.message || '파일을 만들지 못했습니다.')
+function showLoadReport(sets) {
+  const titles = [...new Set(sets.map(x => x.title))]
+  const title = titles.includes(loadTitle) ? loadTitle : titles[0]
+  $('loadReport').hidden = !title
+  if (!title) {
+    html('loadReport', '')
+    return
+  }
+  const group = sets.filter(s => s.title === title)
+  const total = loadStats(group)
+  const dates = [...new Set(group.map(x => x.date))].sort().slice(-7)
+  const days = dates.map(d => ({ d, ...loadStats(group.filter(x => x.date === d)) }))
+  const max = Math.max(1, ...days.map(x => x.volume || 0))
+  html(
+    'loadReport',
+    '<h2>중량과 운동량</h2><select id="loadTitle" aria-label="운동량 종목">' +
+      titles
+        .map(
+          (t, i) =>
+            '<option value="' + i + '" ' + (t === title ? 'selected' : '') + '>' + esc(t) + '</option>'
+        )
+        .join('') +
+      '</select><small>최근 운동일 최대 7일 · 중량 × 반복 수</small>' +
+      days
+        .map(
+          x =>
+            '<div class="loadBar"><small>' +
+            esc(x.d.slice(5)) +
+            '</small><span><i style="width:' +
+            ((x.volume || 0) * 100) / max +
+            '%"></i></span><b>' +
+            volumeText(x.volume) +
+            '</b></div>'
+        )
+        .join('') +
+      '<p>전체 ' +
+      total.count +
+      '세트 · ' +
+      total.reps +
+      '회 · 최고 중량 ' +
+      volumeText(total.peak) +
+      '</p><small>중량 입력 ' +
+      total.weighted +
+      '세트 · 미입력일은 — 로 표시합니다.</small><button class="wide" id="loadPdf">운동 일지 PDF 저장</button>'
+  )
+  $('loadTitle').onchange = e => {
+    loadTitle = titles[+e.target.value]
+    showLoadReport(sets)
+  }
+  click('loadPdf', () =>
+    savePdf(
+      [
+        '운동 일지 · ' + title,
+        '총 ' + total.count + '세트 · ' + total.reps + '회 · 운동량 ' + volumeText(total.volume),
+        '최고 중량 ' + volumeText(total.peak) + ' · 하루 최대 운동량 ' + volumeText(total.bestDay),
+        ...group
+          .slice()
+          .sort((a, b) => a.date.localeCompare(b.date))
+          .map(
+            s =>
+              s.date +
+              ' · ' +
+              volumeText(s.kg) +
+              ' × ' +
+              s.reps +
+              '회 · RPE ' +
+              (s.rpe ?? '—') +
+              ' · RIR ' +
+              (s.rir ?? '—') +
+              ' · 휴식 ' +
+              (s.rest ?? '—') +
+              '초'
+          )
+      ].join('\n')
+    ).catch(exportError)
+  )
+}
+const journal = createJournal({
+  modal,
+  open,
+  records: () => sessions,
+  history: () => record(),
+  notify: toast,
+  changed: () => {
+    updateSessions()
+    if (state && state.frames.length) showPersonal(summaryOf())
+  },
+  share: (date, sets, total) =>
+    card(
+      '운동 일지',
+      date,
+      [
+        ['세트', total.count + '개'],
+        ['반복', total.reps + '회'],
+        ['운동량', volumeText(total.volume)]
+      ],
+      sets.map(s => s.title + '  ·  ' + volumeText(s.kg) + ' × ' + s.reps + '회'),
+      'training'
+    ).catch(e => put('logError', e.message))
+})
+journal.switchSpace(db.scope)
+function updateSessions() {
+  sessions = rawSessions.map(journal.attach).sort((a, b) => chronological(b, a))
+  dashboard()
+}
 function dashboard() {
-  for (const [id, content] of Object.entries(summaryCards(sessions))) html(id, content)
+  const sets = allSets(journal.manual(), sessions)
+  showLoadReport(sets)
+  for (const [id, content] of Object.entries(
+    summaryCards(
+      sessions,
+      new Date(),
+      sets.map(s => ({ ...s, when: +new Date(s.date + 'T12:00:00') }))
+    )
+  ))
+    html(id, content)
   showReport()
 }
 let reportSelection = null,
@@ -594,6 +740,8 @@ $('trends').onclick = e => {
     showReport()
   }
   if (b.id === 'growthCompare') showPair(visibleReport.list, null, null, examples)
+  if (b.id === 'reportPdf')
+    savePdf((examples ? '모의 세트 예시\n' : '') + visibleReport.text).catch(exportError)
   if (b.id === 'reportSave') {
     const a = document.createElement('a')
     a.href = URL.createObjectURL(
@@ -613,7 +761,7 @@ click('pastCompare', () => {
     return
   }
   if (!stats.length) return toast('먼저 영상을 분석하고 반복 구간을 확인해 주세요.')
-  const summary = summaryOf()
+  const summary = journal.attach(summaryOf())
   const list = compatible([...sessions.filter(s => s.key !== summary.key), summary], summary)
   showPair(list, summary.key, { summary, record: recordOf() })
 })
@@ -687,6 +835,8 @@ $('home').ondrop = $('drop').ondrop = e => {
   load(e.dataTransfer.files[0])
 }
 function reset(data, video, table, src) {
+  trial = null
+  clearGhost()
   pause()
   if (v) v.onseeked = null
   saver.reset()
@@ -883,7 +1033,8 @@ function options() {
   const coaching = $('coaching').checked && !busy && !mode && overlay
   const scene = coaching ? cueAt(scenes, clock.time, preferred) : null
   return {
-    side: scene?.side ?? side,
+    reference,
+    side: reference ? side : (scene?.side ?? side),
     coaching,
     scene,
     rep: scene ? stats[scene.i] : r,
@@ -1352,7 +1503,7 @@ function filmHint() {
   const n = highlights(scenes).length
   put(
     'filmHint',
-    ($('filmStyle').value === 'coach'
+    ($('filmStyle').value !== 'basic'
       ? (n ? '핵심 ' + n + '장면을 잠시 멈추고 설명합니다. ' : '') + '마지막에 세트 요약을 넣습니다. '
       : '관절과 운동 단계를 표시합니다. ') + '무음 · 화면을 열어 두세요.'
   )
@@ -1374,7 +1525,109 @@ $('sceneLinks').onclick = e => {
   jump(preferred.t, true)
   $('player').scrollIntoView({ block: 'start' })
 }
+function showPersonal(s) {
+  $('personal').hidden = !stats.length
+  if (!stats.length) {
+    html('personal', '')
+    return
+  }
+  const current = v ? journal.attach(s) : { ...s, log: trial }
+  const before = v
+    ? compatible(sessions, current)
+        .filter(
+          x =>
+            x.key !== current.key &&
+            chronological(x, current) < 0 &&
+            conditionLabel(x.log) === conditionLabel(current.log) &&
+            x.measuredSide === current.measuredSide
+        )
+        .at(-1)
+    : null
+  const q = quality(stats, rows, key, scale, report.findings)
+  html('personal', personalPanel(current, before, q, !v))
+  click('attachSet', async () => {
+    pause()
+    if (v) {
+      const original = state
+      if (!(await flush())) return toast('먼저 분석 기록 저장을 다시 시도하세요.')
+      await loadSessions()
+      if (state !== original || modal.open || $('work').hidden) return
+      const saved = sessions.find(x => x.key === s.key && x.title === s.title)
+      if (!saved) return toast('저장된 분석 기록이 없습니다. 기록 메뉴에서 저장 상태를 확인하세요.')
+      return journal.form({
+        video: s.key,
+        title: s.title,
+        reps: s.reps,
+        date: localDay(new Date(saved.when))
+      })
+    }
+    open(
+      '코칭 조건 체험',
+      '<form class="journal" id="trialForm">' +
+        selectConditions(trial) +
+        '<small>예시에는 저장되지 않습니다.</small><button class="wide cta">조건 적용</button></form>'
+    )
+    $('trialForm').onsubmit = e => {
+      e.preventDefault()
+      trial = Object.fromEntries(new FormData(e.target))
+      modal.close()
+      showPersonal(s)
+    }
+  })
+  const focus = scenes.find(x => !x.held && !x.reference)
+  if (focus) {
+    $('slowScene').hidden = false
+    put('slowScene', focus.i + 1 + '회 · ' + focus.title + ' 느리게 보기')
+    click('slowScene', () => {
+      pause()
+      clearGhost()
+      $('rate').value = '0.5'
+      preferred = focus
+      overlay = $('coaching').checked = true
+      review(focus.i, false)
+      $('player').scrollIntoView({ block: 'start' })
+    })
+  }
+  if (q.pick) {
+    const { ref, target } = q.pick
+    click('bestCompare', () => {
+      pause()
+      clearGhost()
+      compare(ref, target)
+    })
+    click('ghostPlay', () => {
+      pause()
+      clearGhost()
+      priorRate = $('rate').value
+      reference = { ref: stats[ref], target: stats[target] }
+      $('rate').value = '0.5'
+      $('stopGhost').hidden = false
+      overlay = true
+      review(target, true)
+      $('player').scrollIntoView({ block: 'start' })
+    })
+  }
+  click('postureCard', () =>
+    card(
+      !v ? '자세 분석 예시' : '자세 분석',
+      s.title,
+      [
+        ['반복', s.reps + '회'],
+        ['평균 시간', s.avgTotal?.toFixed(2) + '초'],
+        ['범위 측정', q.valid + '회']
+      ],
+      [
+        ...qualityLines(q),
+        ...mission(before, current),
+        ...cues(current, q),
+        '단일 카메라의 2D 추정치입니다.'
+      ],
+      'posture'
+    ).catch(exportError)
+  )
+}
 function refresh(save = true) {
+  clearGhost()
   const { frames, reps, side } = state
   const previousKey = key
   const found = compute()
@@ -1495,12 +1748,14 @@ function refresh(save = true) {
     .forEach((b, i) => (b.onclick = () => jump(issues[i].t)))
   put('pastLabel', v ? '이전 영상과 비교' : '다른 세트 비교 체험 · 당기기 예시')
   const current = summaryOf()
+  showPersonal(current)
   const trend = trendText(
     v &&
       sessions.find(
-        x => groupKey(x) === groupKey(current) && x.key !== current.key && x.when <= current.when
+        x =>
+          groupKey(x) === groupKey(current) && x.key !== current.key && x.when <= journal.attach(current).when
       ),
-    current
+    journal.attach(current)
   )
   html(
     'feedback',
@@ -1628,8 +1883,16 @@ function summaryOf() {
       ? { measuredSide: base }
       : {}),
     avgRom: unit(key) === 'px' ? relativeWidth(mean('rom'), scale) : mean('rom'),
+    ...(high() ? { arms: quality(stats, rows, key, scale).arms } : {}),
     counts: report.counts,
-    findings: report.findings.map(({ level, title, text }) => ({ level, title, text })),
+    findings: report.findings.map(({ level, title, text, reps }) => ({
+      level,
+      title,
+      text,
+      ...(level === 'info' && reps?.length && !/가림|보류|촬영|확인 불가/.test(title)
+        ? { practice: true }
+        : {})
+    })),
     method: state.method || 'MediaPipe'
   }
 }
@@ -1685,8 +1948,8 @@ async function loadSessions() {
   const current = db
   const list = await current.listSessions().catch(() => [])
   if (current === db) {
-    sessions = list
-    dashboard()
+    rawSessions = list
+    updateSessions()
   }
 }
 const cloud = setupAccount({
@@ -1712,7 +1975,12 @@ const cloud = setupAccount({
     rows = []
     stats = []
     history = []
-    sessions = []
+    sessions = rawSessions = []
+    clearGhost()
+    trial = null
+    loadTitle = ''
+    html('personal', '')
+    journal.switchSpace(next.scope)
     examples = visibleReport = reportSelection = null
     reportDays = 0
     scenes = []
@@ -1847,7 +2115,7 @@ async function record(recent) {
         const key = backup.dataset.backup,
           data = await db.loadSession(key)
         if (!data) throw Error()
-        downloadRecord({ ...data, summary: sessions.find(item => item.key === key) })
+        downloadRecord({ ...data, summary: rawSessions.find(item => item.key === key) })
       } catch {
         if (panel.isConnected) put('error', '기록을 내보내지 못했습니다. 목록을 다시 열어 확인하세요.')
       } finally {
@@ -1863,6 +2131,7 @@ async function record(recent) {
       return
     try {
       await db.deleteSession(button.dataset.del)
+      journal.remove(button.dataset.del)
       cloud.removed(button.dataset.del)
       if (state && keyOf(state.id) === button.dataset.del) {
         saver.reset(true)
@@ -1896,7 +2165,14 @@ async function record(recent) {
     downloadRecord(data)
   })
 }
-click('recordNav', record)
+async function openJournal() {
+  pause()
+  const space = db
+  await flush()
+  await loadSessions()
+  if (db === space && !modal.open) journal.show()
+}
+for (const k of ['recordNav', 'openLog']) click(k, openJournal)
 click('save', record)
 click('reviewStorage', record)
 $('json').onchange = async e => {
@@ -1938,9 +2214,12 @@ click('movie', async () => {
     ctl.abort()
   }
   try {
-    const coaching = $('filmStyle').value === 'coach'
+    const coaching = $('filmStyle').value !== 'basic'
     const plan = {
       ...options(),
+      reference: null,
+      vertical: $('filmStyle').value === 'vertical',
+      crop: $('filmStyle').value === 'vertical' ? movementBox(state.frames, state.id) : null,
       coaching,
       scene: null,
       scenes: highlights(scenes),
@@ -1996,5 +2275,6 @@ click('movie', async () => {
 
 $('upload').disabled = $('demo').disabled = false
 if (location.hash === '#analyze') view('newSet')
+if (location.hash === '#journal') openJournal()
 if (location.hash === '#growth') view('growth')
 if (location.hash === '#account') view('account')

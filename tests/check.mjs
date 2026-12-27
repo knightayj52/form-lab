@@ -832,6 +832,7 @@ test('service worker precaches every module, expires only previous app caches an
       'form-lab-shell-0100a',
       'form-lab-shell-0140a',
       'form-lab-shell-0160a',
+      'form-lab-shell-0180a',
       'other-app'
     ],
     delete: k => deleted.push(k)
@@ -857,7 +858,8 @@ test('service worker precaches every module, expires only previous app caches an
     'form-lab-shell-072a',
     'form-lab-shell-080a',
     'form-lab-shell-0100a',
-    'form-lab-shell-0140a'
+    'form-lab-shell-0140a',
+    'form-lab-shell-0160a'
   ])
   assert.ok(!urls.some(x => /\.mp4|\.json/.test(x)))
   for (const request of [
@@ -1632,4 +1634,286 @@ test('feedback transitions require the same title and an actual positive or warn
   assert.match(observations([s('warn'), s('good')]).join(' '), /좋아요로 바뀐 항목 · 복귀/)
   assert.match(observations([s('good'), s('warn')]).join(' '), /고칠 점으로 바뀐 항목 · 복귀/)
   assert.doesNotMatch(observations([s('warn'), s('info')]).join(' '), /바뀐 항목/)
+})
+
+import {
+  normalizeSet,
+  performance as performance18,
+  validDate,
+  monthGrid,
+  remaining,
+  routineNames,
+  linked,
+  allSets,
+  localDay,
+  conditionLabel,
+  volumeText,
+  selectConditions
+} from '../journal.js'
+import {
+  quality,
+  qualityLines,
+  referencePoint,
+  mission,
+  cues,
+  personalPanel,
+  drawReference
+} from '../personal.js'
+import { pdfBytes, pairFilm } from '../share.js'
+import { storageFor } from '../store.js'
+const base18 = {
+  title: '하이로우',
+  date: '2026-12-27',
+  kg: '50',
+  reps: '12',
+  rpe: '8',
+  rir: '2',
+  rest: '60',
+  support: '가슴 지지',
+  posture: '앉아서',
+  equipment: '머신'
+}
+test('workout form preserves decimal weights, effort, zero reserve and blank optional fields', () => {
+  const a = normalizeSet({ ...base18, kg: '12.25', rpe: '7.5', rir: '0', rest: '', arm: '왼팔' })
+  assert.equal(a.kg, 12.25)
+  assert.equal(a.rpe, 7.5)
+  assert.equal(a.rir, 0)
+  assert.equal(a.rest, null)
+  assert.equal(a.arm, '왼팔')
+  assert.equal(conditionLabel(a), '머신 · 앉아서 · 가슴 지지')
+})
+test('workout form rejects nonfinite, fractional repetitions, malformed dates and invalid limits', () => {
+  for (const change of [
+    { date: '2026-02-29' },
+    { kg: -1 },
+    { kg: 'NaN' },
+    { kg: Infinity },
+    { reps: 0 },
+    { reps: 1.5 },
+    { title: ' ' },
+    { rpe: 11 },
+    { rpe: 1.25 },
+    { rir: -1 },
+    { rest: 3601 }
+  ]) {
+    assert.throws(() => normalizeSet({ ...base18, ...change }))
+  }
+  assert.equal(normalizeSet({ ...base18, equipment: '<img>' }).equipment, '미지정')
+})
+test('volume and personal bests distinguish daily total, heaviest load, and highest reps', () => {
+  const sets = [
+    [40, 12],
+    [50, 12],
+    [60, 10],
+    [60, 8]
+  ].map(([kg, reps]) => normalizeSet({ ...base18, kg, reps }))
+  sets.push(normalizeSet({ ...base18, date: '2026-12-26', kg: 80, reps: 1 }))
+  assert.deepEqual(performance18(sets), {
+    count: 5,
+    reps: 43,
+    weighted: 5,
+    volume: 2240,
+    peak: 80,
+    bestReps: 12,
+    bestDay: 2160
+  })
+})
+test('unweighted sets do not invent tonnage or suppress the repetition count', () => {
+  const a = normalizeSet({ ...base18, kg: '' })
+  assert.equal(performance18([a]).volume, null)
+  assert.equal(performance18([a]).reps, 12)
+  assert.equal(volumeText(null), '—')
+  assert.equal(performance18([a, { ...a, kg: 0 }]).volume, 0)
+})
+test('month grid respects leap years and local dates across year boundaries', () => {
+  assert.equal(monthGrid('2024-02-14').length, 29)
+  assert.equal(monthGrid('2026-02-27').length, 28)
+  assert.equal(monthGrid('2026-12-31')[0], '2026-12-01')
+  assert.ok(!validDate('2026-01-32'))
+  assert.ok(validDate('2024-02-29'))
+})
+test('linked analysis replaces date and uses current repetitions without double counting', () => {
+  const s = { ...sets16[0], title: '하이로우', reps: 2 }
+  const fill = { ...normalizeSet({ ...base18, date: '2026-12-11', kg: 35 }), video: s.key }
+  const item = linked(s, [fill])
+  assert.equal(localDay(new Date(item.when)), fill.date)
+  const all = allSets([fill], [item])
+  assert.equal(all.length, 1)
+  assert.equal(performance18(all).volume, 70)
+  assert.equal(linked({ ...s, title: '다른 동작', log: null }, [fill]).log, null)
+  assert.equal(allSets([fill], []).length, 0)
+})
+test('routine order and duplicates survive validation, empty and oversized routines rejected', () => {
+  assert.deepEqual(routineNames('스쿼트, 벤치\n스쿼트'), ['스쿼트', '벤치', '스쿼트'])
+  assert.throws(() => routineNames(' , '))
+  assert.throws(() => routineNames('x,'.repeat(41)))
+})
+test('rest countdown uses absolute time and clamps at zero after background delay', () => {
+  assert.equal(remaining(20000, 10001), 10)
+  assert.equal(remaining(20000, 19999), 1)
+  assert.equal(remaining(20000, 30000), 0)
+})
+test('journal storage scope separates guest and different accounts', () => {
+  const keys = ['', '123', '456'].map(sub => storageFor(sub).scope)
+  assert.equal(new Set(keys).size, 3)
+  assert.equal(keys[0], 'form-lab')
+})
+function inspect18(name, findings = []) {
+  const data = movement(name),
+    { rows, key } = describe(data)
+  const stats = data.reps.map(r => summarize(rows, r, key))
+  return { data, stats, rows, key, q: quality(stats, rows, key, torsoScale(data.frames), findings) }
+}
+test('personal reference and late range change are computed for all 19 synthetic patterns', () => {
+  for (const name of Object.keys(patterns)) {
+    const { q } = inspect18(name)
+    assert.equal(q.valid, 4, name)
+    assert.equal(q.pick.target, 3, name)
+    assert.ok(q.pick.ref < 3, name)
+    assert.ok(q.groups[0].late < 0, name)
+  }
+})
+test('flagged repetitions cannot become the personal reference', () => {
+  const { q } = inspect18('row', [{ level: 'warn', reps: [0, 1, 2, 3] }])
+  assert.equal(q.pick, null)
+  const { q: partial } = inspect18('row', [{ level: 'warn', reps: [0, 1, 3] }])
+  assert.equal(partial.pick.ref, 2)
+})
+test('no ghost for hidden transition, unscaled displacement or manual segments', () => {
+  const { stats, rows, key } = inspect18('row')
+  const masked = rows.map(r => ({ ...r, [key]: stats.some(x => Math.abs(x.c - r.t) < 0.3) ? null : r[key] }))
+  assert.equal(quality(stats, masked, key, 200).pick, null)
+  assert.equal(quality(stats, rows, 'manual', 200).valid, 0)
+  const d = inspect18('overhead')
+  assert.equal(quality(d.stats, d.rows, d.key, null).pick, null)
+})
+test('high row counts each arm separately and does not pair opposite arms', () => {
+  const { rows, key } = describe({ frames: machine([0, 1, 0, 1, 2]), exercise: 'highrow', side: 0, id })
+  const stats = cycles(rows, key, 1, 720).reps.map(r => summarize(rows, r, key))
+  const q = quality(stats, rows, key, 100)
+  assert.equal(q.arms.왼팔.count, 2)
+  assert.equal(q.arms.오른팔.count, 2)
+  assert.equal(q.arms.양팔.count, 1)
+  assert.equal(stats[q.pick.ref].arm, stats[q.pick.target].arm)
+  assert.match(qualityLines(q).join(' '), /좌우 평균/)
+})
+test('personal overlay anchors unequal reps at the same phase and does not fill timing gaps', () => {
+  const ref = { a: 0, c: 1, e: 3 },
+    target = { a: 4, c: 7, e: 8 },
+    frames = [0, 1, 3].map(t => ({ t, p: {} }))
+  assert.equal(referencePoint(frames, ref, target, 7).t, 1)
+  assert.equal(referencePoint(frames, ref, target, 8).t, 3)
+  assert.equal(referencePoint(frames, ref, target, 5.5), null)
+  assert.equal(referencePoint(frames, ref, target, 9), null)
+})
+test('arrows require visible endpoints, and point toward the reference joint', () => {
+  const moves = [],
+    g = {
+      save() {},
+      restore() {},
+      beginPath() {},
+      stroke() {},
+      moveTo() {},
+      lineTo(x, y) {
+        moves.push([x, y])
+      }
+    }
+  const frames = [0, 1, 2, 3, 4, 5].map(t => ({ t, p: { 15: point(t < 3 ? 55 : 20, 50) } }))
+  const options = {
+    side: 0,
+    key: 'elbow',
+    reference: { ref: { a: 0, c: 1, e: 2 }, target: { a: 3, c: 4, e: 5 } }
+  }
+  drawReference(g, frames, frames[4], options, [], 1)
+  assert.deepEqual(moves[0], [55, 50])
+  moves.length = 0
+  frames[1].p[15].v = 0.1
+  drawReference(g, frames, frames[4], options, [], 1)
+  assert.equal(moves.length, 0)
+})
+test('mission improvement requires an observed result on the same setup and measured side', () => {
+  const entry = level => ({ ...sets16[0], findings: [{ level, title: '속도', text: '확인' }] })
+  assert.match(mission(entry('warn'), entry('good'))[0], /이번에는 좋아요/)
+  assert.match(mission(entry('warn'), entry('info'))[0], /판정 보류/)
+  assert.match(mission(entry('warn'), entry('warn'))[0], /다시 연습/)
+  assert.doesNotMatch(
+    mission(entry('warn'), { ...entry('good'), measuredSide: 1 }).join(' '),
+    /이번에는 좋아요/
+  )
+  assert.doesNotMatch(mission(entry('warn'), { ...entry('good'), log: null }).join(' '), /이번에는 좋아요/)
+})
+test('cue is chosen by movement, support and equipment, escapes feedback text in markup', () => {
+  const { q } = inspect18('row')
+  const s = {
+    ...sets16[0],
+    log: base18,
+    findings: [{ level: 'info', practice: true, title: '<svg>', text: '<img>' }]
+  }
+  assert.match(cues(s, q).join(' '), /패드/)
+  assert.match(cues({ ...s, log: { equipment: '케이블', posture: '몸통 숙여' } }, q).join(' '), /도르래/)
+  assert.match(personalPanel(s, null, q, false), /&lt;svg&gt;.*&lt;img&gt;/)
+  assert.doesNotMatch(selectConditions({ support: '<img>' }), /<img>/)
+})
+test('growth reports include load data and withhold load comparisons after equipment change', () => {
+  const changed = { ...sets16[0], log: { ...sets16[0].log, equipment: '덤벨' } }
+  assert.match(growthReport(sets16, sets16[0]).text, /중량 기록 두 건/)
+  assert.match(growthReport([sets16[2], changed], changed).text, /중량별 범위 비교를 보류/)
+})
+test('growth includes measured left and right arm trends independently', () => {
+  const entries = sets16.map((s, i) => ({
+    ...s,
+    arms: { 왼팔: { rom: 120 - i, total: 3 }, 오른팔: { rom: 100 + i, total: 2 } }
+  }))
+  const r = growthReport(entries, entries[0])
+  assert.match(r.text, /왼팔 · 평균 이동 폭 118% → 120%/)
+  assert.match(r.text, /오른팔 · 평균 이동 폭 102% → 100%/)
+})
+test('PDF byte offsets reference each object and every page has one image', async () => {
+  const bytes = new Uint8Array([255, 216, 0, 255, 217])
+  const doc = pdfBytes([bytes, bytes])
+  const source = Buffer.from(await doc.arrayBuffer()).toString('latin1')
+  const start = Number(source.match(/startxref\n(\d+)/)[1])
+  assert.equal(source.slice(start, start + 4), 'xref')
+  const entries = source.slice(start).split('\n').slice(3, 11)
+  entries.forEach((line, i) => assert.ok(source.slice(parseInt(line, 10)).startsWith(i + 1 + ' 0 obj')))
+  assert.equal((source.match(/\/Subtype \/Image/g) || []).length, 2)
+  assert.equal(doc.type, 'application/pdf')
+})
+test('cancelling a comparison export releases the capture stream and rejects partial frames', async () => {
+  const abort = new AbortController()
+  let closed = 0
+  class Recorder {
+    static isTypeSupported() {
+      return true
+    }
+  }
+  const doc = globalThis.document,
+    win = globalThis.window,
+    media = globalThis.MediaRecorder
+  globalThis.document = {
+    createElement: () => ({
+      getContext: () => ({}),
+      captureStream: () => ({
+        getTracks: () => [
+          {
+            stop() {
+              closed++
+            }
+          }
+        ]
+      })
+    })
+  }
+  globalThis.MediaRecorder = Recorder
+  globalThis.window = { MediaRecorder: Recorder }
+  try {
+    await assert.rejects(pairFilm({ signal: abort.signal, frame: async () => abort.abort() }), {
+      name: 'AbortError'
+    })
+    assert.equal(closed, 1)
+  } finally {
+    for (const [k, v] of Object.entries({ document: doc, window: win, MediaRecorder: media }))
+      if (v === undefined) delete globalThis[k]
+      else globalThis[k] = v
+  }
 })

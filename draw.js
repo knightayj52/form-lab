@@ -1,4 +1,5 @@
 // © 2026 영쌤클래스 · 교육용으로 제작 · 무단 복제·재배포 금지
+import { drawReference } from './personal.js'
 import { frontFacing, exampleFrame } from './examples.js'
 import { traceIds } from './scenes.js'
 import { motionRow } from './motion.js'
@@ -378,6 +379,7 @@ export function render(canvas, source, frame, frames, opt) {
       g.fillText(fmt(n), x + 8 * u, y + 5 * u)
     }
   }
+  if (opt.reference && frame && opt.overlay) drawReference(g, frames, frame, opt, edges, u)
   if (opt.anchor) {
     circle(g, opt.anchor, 10 * u, blue)
     circle(g, opt.anchor, 5 * u, '#122232')

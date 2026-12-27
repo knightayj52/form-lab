@@ -1,4 +1,6 @@
 // © 2026 영쌤클래스 · 교육용으로 제작 · 무단 복제·재배포 금지
+import { conditionLabel, performance as totalsFor, volumeText } from './journal.js'
+import { mission } from './personal.js'
 import { esc, groupKey, trendHtml } from './views.js'
 import { checks, focusOf, patternOf, patternConfig } from './patterns.js'
 import { signals, cameraOf, views } from './profiles.js'
@@ -126,10 +128,62 @@ export function growthReport(records, selected, days = 0, now = new Date()) {
       )
     }
   }
+  const logs = list.filter(x => x.log).map(x => x.log)
+  if (logs.length) {
+    const total = totalsFor(logs)
+    notes.push(
+      '세트 연결 ' +
+        logs.length +
+        '건 · 중량 입력 ' +
+        total.weighted +
+        '건 · 운동량 ' +
+        volumeText(total.volume)
+    )
+    const weighted = list.filter(s => s.log?.kg != null)
+    const a = weighted[0],
+      b = weighted.at(-1)
+    if (weighted.length > 1) {
+      notes.push('입력 중량 ' + change(a.log.kg, b.log.kg, 'kg', 2))
+      if (conditionLabel(a.log) !== conditionLabel(b.log))
+        notes.push('기구 또는 수행 조건이 달라 중량별 범위 비교를 보류합니다.')
+      else if (
+        a.log.kg !== b.log.kg &&
+        a.avgRom > 0 &&
+        Number.isFinite(b.avgRom) &&
+        a.measuredSide === b.measuredSide &&
+        ['°', '%'].includes(b.unit)
+      )
+        notes.push(
+          '중량 기록 두 건의 평균 범위 변화 ' +
+            number(100 * (b.avgRom / a.avgRom - 1), 1) +
+            '% · 중량이 원인인지는 판단할 수 없습니다.'
+        )
+    }
+  }
+  if (list.length > 1) {
+    const prior = list
+      .slice(0, -1)
+      .reverse()
+      .find(s => conditionLabel(s.log) === conditionLabel(last.log) && s.measuredSide === last.measuredSide)
+    notes.push(...mission(prior, last).filter(t => t.startsWith('지난 미션')))
+    if (conditionLabel(first.log) !== conditionLabel(last.log))
+      notes.unshift('첫 세트와 최근 세트의 기구·자세·지지 조건이 다릅니다. 변화 해석에 주의하세요.')
+  }
+  for (const name of ['왼팔', '오른팔', '양팔']) {
+    const arm = list.map(s => s.arms?.[name]).filter(Boolean)
+    if (arm.length > 1)
+      notes.push(
+        name +
+          ' · 평균 이동 폭 ' +
+          change(arm[0].rom, arm.at(-1).rom, '%') +
+          ' · 시간 ' +
+          change(arm[0].total, arm.at(-1).total, '초', 2)
+      )
+  }
   const caution = [
     cameraOf(selected) === 'unknown' ? '촬영 방향이 미지정입니다. 같은 각도인지 확인하세요.' : '',
     selected.unit === '%' ? '이동 폭은 몸통 길이가 100%입니다.' : '',
-    '파일 날짜 기준이며 반복을 표시한 기록만 포함합니다. 좌우·중량·촬영 거리를 맞춰 보세요. 수치 변화만으로 자세 향상을 판단할 수 없습니다.'
+    '일지 운동일 또는 파일 날짜 기준이며 반복을 표시한 기록만 포함합니다. 좌우·중량·촬영 거리를 맞춰 보세요. 수치 변화만으로 자세 향상을 판단할 수 없습니다.'
   ]
     .filter(Boolean)
     .join(' ')
@@ -157,6 +211,14 @@ export function growthReport(records, selected, days = 0, now = new Date()) {
     ...list.map(s =>
       [
         dayLabel(s.when),
+        ...(s.log
+          ? [
+              conditionLabel(s.log),
+              volumeText(s.log.kg),
+              'RPE ' + (s.log.rpe ?? '—'),
+              'RIR ' + (s.log.rir ?? '—')
+            ]
+          : []),
         s.reps + '회',
         Number.isFinite(s.avgTotal) ? number(s.avgTotal, 2) + '초' : '시간 미측정',
         Number.isFinite(s.avgRom) && ['°', '%'].includes(s.unit)
@@ -233,7 +295,7 @@ export function trends(records, selected = records[0], days = 0, report) {
     lines(r.notes) +
     '</div><small>' +
     esc(r.caution) +
-    '</small><button id="reportSave" class="wide">리포트 저장 (.txt)</button>'
+    '</small><div class="logActions"><button id="reportPdf">PDF 저장</button><button id="reportSave">텍스트 저장</button></div>'
   )
 }
 
@@ -270,6 +332,16 @@ export function exampleSets(now = new Date()) {
         when,
         saved: new Date(when).toISOString(),
         title: record.customName,
+        log: {
+          kg: 30 + 5 * i,
+          reps: stats.length,
+          rpe: 6 + i,
+          rir: 4 - i,
+          equipment: '머신',
+          posture: '앉아서',
+          support: '가슴 지지',
+          date: new Date(when).toDateString()
+        },
         name: '모의 관절 예시',
         exercise: 'custom',
         pattern: 'row',

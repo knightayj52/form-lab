@@ -54,15 +54,16 @@ export async function recordVideo(v, state, opt, active, signal, progress) {
   const w = v?.videoWidth || 960,
     h = v?.videoHeight || 540
   const ratio = Math.min(1280 / Math.max(w, h), Math.max(1, 480 / w))
-  const width = Math.max(2, 2 * Math.round((w * ratio) / 2)),
+  const width = opt.vertical ? 720 : Math.max(2, 2 * Math.round((w * ratio) / 2)),
     height = Math.max(2, 2 * Math.round((h * ratio) / 2))
-  const size = Math.max(12, Math.round(Math.min(width / 23, height / 20)))
+  const size = opt.vertical ? 30 : Math.max(12, Math.round(Math.min(width / 23, height / 20)))
   const panel = opt.coaching ? 2 * Math.ceil(size * 4.1) : 0
   canvas.width = width
-  canvas.height = height + panel
+  const visibleHeight = opt.vertical ? 1280 - panel : height
+  canvas.height = visibleHeight + panel
   const picture = opt.coaching ? document.createElement('canvas') : canvas
   const g = canvas.getContext('2d'),
-    rect = { width: width / 2, height: height / 2 }
+    rect = { width: width / 2, height: visibleHeight / 2 }
   const tint = '#beff32'
   const label = (text, y, scale = 1, color = tint, max = width - size * 2) => {
     g.font = 'bold ' + size * scale + 'px sans-serif'
@@ -90,10 +91,10 @@ export async function recordVideo(v, state, opt, active, signal, progress) {
     if (panel) {
       g.drawImage(picture, 0, 0)
       g.fillStyle = '#10191c'
-      g.fillRect(0, height, width, panel)
+      g.fillRect(0, visibleHeight, width, panel)
       label(
         scene ? scene.i + 1 + '회 · ' + scene.title : opt.title + '   /   ' + count,
-        height + size * 1.66,
+        visibleHeight + size * 1.66,
         1,
         scene ? (scene.held ? '#71d9ff' : scene.reference ? tint : '#ffb25c') : tint
       )
@@ -102,14 +103,14 @@ export async function recordVideo(v, state, opt, active, signal, progress) {
           g,
           (scene.detail + ' ' + scene.tip).trim(),
           size,
-          height + size * 3.2,
+          visibleHeight + size * 3.2,
           width - 2 * size,
           size,
           4
         )
       else {
-        label(phase || '준비 · 움직임 확인', height + size * 3.7, 1.3, '#ffffff')
-        label('파란 선은 관절이 지나온 경로입니다', height + size * 6.6, 0.8, '#acdff4')
+        label(phase || '준비 · 움직임 확인', visibleHeight + size * 3.7, 1.3, '#ffffff')
+        label('파란 선은 관절이 지나온 경로입니다', visibleHeight + size * 6.6, 0.8, '#acdff4')
       }
     }
     g.fillStyle = '#0d1116df'

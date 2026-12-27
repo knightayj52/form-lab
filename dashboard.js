@@ -40,9 +40,9 @@ function stats(days) {
     days.reduce((s, d) => s + d.reps, 0)
   ]
 }
-export function summaryCards(records, now = new Date()) {
-  const week = weekData(records, now),
-    rolling = weekData(records, now, true)
+export function summaryCards(records, now = new Date(), activity = records) {
+  const week = weekData(activity, now),
+    rolling = weekData(activity, now, true)
   const sum = stats(week)
   const maximum = Math.max(1, ...rolling.map(d => d.count))
   return {
@@ -51,7 +51,7 @@ export function summaryCards(records, now = new Date()) {
       calendar(week) +
       '</div><div class="weekFoot">운동 <b>' +
       sum[0] +
-      '일</b> <span></span> 분석 <b>' +
+      '일</b> <span></span> 세트 <b>' +
       sum[1] +
       '건</b> <span></span> 반복 <b>' +
       sum[2] +
@@ -87,7 +87,7 @@ export function summaryCards(records, now = new Date()) {
       .map(
         (n, i) =>
           '<div><small>' +
-          ['운동일', '분석', '반복'][i] +
+          ['운동일', '세트', '반복'][i] +
           '</small><b>' +
           n +
           '<em>' +

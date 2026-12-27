@@ -2455,3 +2455,244 @@ nav button,
   width: 18px;
   height: 18px;
 }
+
+/* 일지와 개인 코칭 */
+#prevMonth,
+#nextMonth {
+  min-width: 36px;
+}
+.journal .between {
+  gap: 4px;
+}
+#endRest {
+  color: var(--lime);
+}
+#loadReport {
+  overflow-wrap: anywhere;
+}
+#openLog {
+  margin-top: 14px;
+}
+#restDock:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: #263810;
+  border: 1px solid #82ab33;
+  border-radius: 16px;
+  padding: 5px 7px 5px 14px;
+  position: fixed;
+  right: 14px;
+  bottom: calc(94px + env(safe-area-inset-bottom));
+  z-index: 25;
+  box-shadow: 0 6px 24px #0009;
+}
+#restClock,
+#timerValue {
+  font-size: 19px;
+  font-variant-numeric: tabular-nums;
+  color: var(--lime);
+}
+#restStop {
+  padding: 4px 10px;
+  min-height: 36px;
+}
+.journal {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: minmax(0, 1fr);
+  margin-top: 12px;
+}
+.journal input:not([type='checkbox']),
+.journal textarea,
+.journal select,
+#loadTitle {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  background: #0d1013;
+  border: 1px solid #3e474e;
+  border-radius: 11px;
+  padding: 10px 8px;
+  font: inherit;
+  font-size: 16px;
+  color: var(--text);
+  min-height: 44px;
+  margin-top: 6px;
+}
+.journal input:read-only {
+  color: var(--muted);
+}
+.journal label:not(.restCheck) {
+  display: block;
+  min-width: 0;
+  font-size: 13px;
+  color: #c2cbd2;
+}
+.restCheck {
+  display: flex;
+  gap: 8px;
+  font-size: 14px;
+  min-height: 42px;
+}
+.restCheck input {
+  width: 19px;
+  height: 19px;
+  accent-color: var(--lime);
+}
+.logFields,
+.logActions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.logActions {
+  margin: 12px 0;
+}
+.journal .logActions {
+  margin: 0;
+}
+.logActions button,
+.journal button,
+#personal button {
+  min-height: 44px;
+  padding: 7px;
+  font-size: 14px;
+}
+.logGrid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  text-align: center;
+}
+.logGrid button {
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: #101215;
+  min-height: 39px;
+  padding: 0;
+  position: relative;
+  font-variant-numeric: tabular-nums;
+}
+.logGrid button.hasSet {
+  color: var(--lime);
+  background: #25321a;
+}
+.logGrid .hasSet:after {
+  content: '';
+  position: absolute;
+  bottom: 3px;
+  width: 4px;
+  height: 4px;
+  border-radius: 4px;
+  background: currentColor;
+}
+.logGrid button[aria-pressed='true'] {
+  background: var(--lime);
+  color: #101215;
+}
+.logRow {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+  align-items: center;
+  text-align: left;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+.logRow small {
+  display: block;
+  font-weight: 400;
+  font-size: 12px;
+}
+.logRow strong,
+.journal .between strong {
+  color: var(--lime);
+  flex-shrink: 0;
+}
+.journal .between {
+  flex-wrap: wrap;
+}
+.journal .fail:empty {
+  display: none;
+}
+.timerSet {
+  display: grid;
+  grid-template-columns: 1.5fr repeat(4, 1fr);
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+}
+.timerSet button {
+  padding: 2px;
+}
+.journal details button,
+#personal details,
+#personal .wide,
+#loadReport button,
+.journal details select,
+#savePair {
+  margin-top: 10px;
+}
+.loadBar {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 50px 1fr auto;
+  gap: 8px;
+  margin: 10px 0;
+  font-size: 13px;
+}
+.loadBar span {
+  background: #263039;
+  height: 9px;
+  border-radius: 8px;
+  overflow: hidden;
+}
+.loadBar i {
+  display: block;
+  background: var(--lime);
+  height: 100%;
+  border-radius: 8px;
+}
+#personal p,
+#loadReport p {
+  margin: 8px 0;
+  line-height: 1.6;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+#loadTitle {
+  margin: 14px 0;
+}
+#personal small,
+.journal small {
+  overflow-wrap: anywhere;
+}
+#personal .between {
+  gap: 5px;
+  flex-wrap: wrap;
+}
+#pairDownload:not([hidden]) {
+  display: block;
+  padding: 14px 0;
+  text-align: center;
+}
+#stopGhost {
+  color: var(--lime);
+  margin: 8px 0;
+}
+@media (max-width: 370px) {
+  .timerSet button {
+    font-size: 12px;
+  }
+  .logFields {
+    gap: 8px;
+  }
+  .journal .between strong {
+    font-size: 14px;
+  }
+  .logActions button {
+    font-size: 13px;
+  }
+}

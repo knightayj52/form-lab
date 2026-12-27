@@ -114,7 +114,7 @@ export function storageFor(subject) {
       }
     })
   }
-  return { listSessions, saveSession, loadSession, deleteSession, snapshot }
+  return { listSessions, saveSession, loadSession, deleteSession, snapshot, scope: accountName(subject) }
 }
 export const guest = storageFor('')
 export const { listSessions, saveSession, loadSession, deleteSession } = guest
