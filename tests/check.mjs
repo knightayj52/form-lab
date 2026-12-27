@@ -835,6 +835,7 @@ test('service worker precaches every module, expires only previous app caches an
       'form-lab-shell-0180a',
       'form-lab-shell-0200a',
       'form-lab-shell-0250a',
+      'form-lab-shell-0300a',
       'other-app'
     ],
     delete: k => deleted.push(k)
@@ -863,7 +864,8 @@ test('service worker precaches every module, expires only previous app caches an
     'form-lab-shell-0140a',
     'form-lab-shell-0160a',
     'form-lab-shell-0180a',
-    'form-lab-shell-0200a'
+    'form-lab-shell-0200a',
+    'form-lab-shell-0250a'
   ])
   assert.ok(!urls.some(x => /\.mp4|\.json/.test(x)))
   for (const request of [
@@ -2416,4 +2418,314 @@ test('시범의 촬영 방향과 분석 방향이 다를 때만 차이를 알린
   assert.equal(viewHint('row', current21), '')
   assert.equal(viewHint('open', { exercise: 'custom', camera: 'unknown' }), '')
   assert.match(viewHint('legCurl', { exercise: 'frontSquat' }), /측면.*정면/)
+})
+
+import {
+  steady,
+  sidesOf,
+  analyzeMotion,
+  phases,
+  formNumbers,
+  previousIssues,
+  motionHtml
+} from '../dynamics.js'
+import { clipSchedule } from '../movie.js'
+import { elapsed, finishSet, nextSlot, suggestToday, remainingToday } from '../workout.js'
+import { overview, weekStart, regionFor, trends30 } from '../training.js'
+import { templateOf, csvOf, mergeBundle, verifyBundle } from '../vault.js'
+const frames26 = mode => Array.from({ length: 175 }, (_, i) => demoFrame(i / 12, mode))
+const analyze26 = state => {
+  const { rows, base, key } = describe(state)
+  const stats = cycles(rows, key, state.direction, 540, state.pattern).reps.map(r => summarize(rows, r, key))
+  return { stats, result: analyzeMotion({ state, stats, rows, base, key, scale: torsoScale(state.frames) }) }
+}
+test('양팔을 위에서 번갈아 당겨도 정지한 팔에 가려지지 않는다', () => {
+  const { stats, result } = analyze26({
+    frames: frames26('alternate'),
+    exercise: 'highrow',
+    side: 1,
+    id,
+    direction: 1
+  })
+  assert.deepEqual(
+    stats.map(x => x.arm),
+    ['왼팔', '오른팔', '왼팔', '오른팔']
+  )
+  assert.equal(result.sides.label, '좌우 교대')
+  assert.deepEqual(result.sides.strong, [2, 2])
+  assert.ok(result.holds.every(x => x.a > 12))
+})
+test('양팔 동시 운동과 다관절 변화, 유효 표본을 구분한다', () => {
+  const { result: d } = analyze26(movement('row'))
+  assert.equal(d.sides.label, '양쪽 동시')
+  assert.equal(d.confidence, '높음')
+  assert.ok(d.jointChanges.some(x => x.id === 'elbow') && d.jointChanges.some(x => x.id === 'shoulder'))
+  assert.equal(d.segments.length, 3)
+})
+test('한쪽만 움직이는 경우와 반대쪽을 볼 수 없는 경우는 다르게 처리', () => {
+  const a = rows21,
+    b = a.map(x => ({ ...x, elbow: 100 }))
+  assert.equal(sidesOf([a, b], 'elbow', 540).label, '왼팔 중심')
+  assert.equal(sidesOf([a, b.map(x => ({ ...x, elbow: null }))], 'elbow', 540), null)
+  assert.equal(sidesOf([a, b], 'handGap', 540), null)
+})
+test('정지 구간은 2초 이상만, 표시 구간 규칙을 지키고 가림을 잇지 않는다', () => {
+  const f = frames26('hold')
+  const result = steady(f, 0, 135)
+  assert.ok(result[0].e - result[0].a >= 8)
+  assert.ok(result.every(r => validRep(r, 0, 14.5)))
+  f[60].p[15].v = 0
+  assert.ok(steady(f, 0, 135).every(r => r.a > 5 || r.e < 5))
+  assert.deepEqual(steady(f.slice(0, 12), 0, 135), [])
+  assert.deepEqual(steady(f, 0, null), [])
+})
+test('좌우 폭 차이는 정면과 후면만 수치로 제시', () => {
+  const state = movement('row'),
+    { result, stats } = analyze26(state)
+  result.sides.delta = 25
+  const html = camera => motionHtml(result, { ...state, camera }, 'elbow', stats, null, current21)
+  assert.match(html('front'), /좌우 이동 폭 차이 25%/)
+  assert.doesNotMatch(html('side'), /좌우 이동 폭 차이/)
+})
+test('빠르고 느린 템포와 범위 감소를 구분하고 전환 시각으로 연결', () => {
+  const { notes, segments } = phases(stats21, rows21, 'elbow')
+  assert.equal(notes[0].title, '이동 폭 감소')
+  assert.equal(notes[0].t, 5)
+  assert.equal(segments[2].ratio, 62)
+  for (const [time, label] of [
+    [1.2, /빠른/],
+    [3.4, /느린/]
+  ]) {
+    const stats = structuredClone(stats21)
+    stats[2].total = time
+    assert.ok(phases(stats, rows21, 'elbow').notes.some(x => label.test(x.title)))
+  }
+})
+test('전환 직전과 직후에 변화가 급한 빠른 반복은 반동 확인만 제안', () => {
+  const stats = structuredClone(stats21)
+  stats[2].total = 1
+  const data = rows21.map(x => (x.t >= 4 ? { ...x, elbow: x.t === 5 ? 100 : 160 } : x))
+  const result = phases(stats, data, 'elbow')
+  assert.ok(result.notes.some(x => x.title.includes('반동') && x.tip.includes('단정할 수 없습니다')))
+})
+test('가림이나 팔 조합이 다르면 구간별 추이를 합산하지 않는다', () => {
+  assert.equal(
+    phases(
+      stats21,
+      rows21.filter(r => r.t < 4 || r.t > 5),
+      'elbow'
+    ).segments.length,
+    0
+  )
+  const mixed = stats21.map((r, i) => ({ ...r, arm: i ? '왼팔' : '오른팔' }))
+  assert.equal(phases(mixed, rows21, 'elbow').segments.length, 0)
+  assert.equal(formNumbers(mixed), null)
+  assert.equal(formNumbers(stats21.map(x => ({ ...x, rom: 90 }))).variation, 0)
+})
+test('교정이 사라진 것만으로 개선으로 판단하지 않는다', () => {
+  assert.match(previousIssues(current21, past21)[0], /확인 보류/)
+  assert.match(
+    previousIssues({ ...current21, findings: [{ title: '범위', level: 'good' }] }, past21)[0],
+    /개선 확인/
+  )
+  assert.deepEqual(previousIssues({ ...current21, log: { equipment: '바벨' } }, past21), [])
+})
+test('사용자 기준은 운동 설정만 저장하고 맞지 않는 측정값을 거절', () => {
+  const t = { ...movement('row'), name: '나의 로우' }
+  const saved = templateOf(t)
+  assert.equal(saved.customName, t.name)
+  assert.equal(saved.signal, 'elbow')
+  assert.ok(!('frames' in saved))
+  for (const x of [{ signal: 'knee' }, { side: -1 }, { name: ' ' }, { camera: 'toString' }, { direction: 3 }])
+    assert.throws(() => templateOf({ ...t, ...x }))
+})
+test('PT 영상의 감속과 기본 속도를 연결하고 겹치는 구간은 합친다', () => {
+  const clips = clipSchedule([{ t: 1 }, { t: 1.2 }, { t: 4 }], 0, 5, 'pt')
+  assert.deepEqual(
+    clips.map(x => x.rate),
+    [1, 0.5, 1, 0.5, 1]
+  )
+  assert.equal(clips[0].a, 0)
+  assert.equal(clips.at(-1).e, 5)
+  assert.ok(clips.every((x, i) => x.a < x.e && (!i || clips[i - 1].e === x.a)))
+})
+test('하이라이트는 장면 사이를 제외하며 분석 시작과 끝을 넘지 않는다', () => {
+  const clips = clipSchedule([{ t: 2 }, { t: 9 }], 2, 9, 'highlight')
+  assert.deepEqual(clips, [
+    { a: 2, e: 2.65, rate: 0.5 },
+    { a: 8.15, e: 9, rate: 0.5 }
+  ])
+  assert.deepEqual(clipSchedule([], 2, 9, 'pt'), [{ a: 2, e: 9, rate: 1 }])
+})
+const now29 = +new Date(date20 + 'T12:00:00')
+const slot29 = {
+  id: 'a',
+  title: '하이로우 머신',
+  mode: 'sport-highrow',
+  equipment: '머신',
+  sets: 2,
+  reps: 10,
+  rest: 60,
+  region: '등'
+}
+const w29 = {
+  id: 'work',
+  current: 'a',
+  running: now29,
+  seconds: 0,
+  date: date20,
+  items: [slot29, { ...slot29, id: 'b', title: '덤벨컬', mode: 'curl', region: '팔' }]
+}
+const raw29 = { kg: 35, reps: 10, kind: '일반', region: '등', rest: 60 }
+const log29 = { sets: [], routines: [] }
+const step29 = (extra = {}, w = w29, data = log29) =>
+  finishSet(w, data, { ...raw29, ...extra }, now29 + 10000)
+test('일반 세트 저장 후 휴식, 다음 운동 자동 이동과 중복 방지', () => {
+  const first = step29()
+  assert.equal(first.until, now29 + 70000)
+  assert.equal(first.active.current, 'a')
+  const second = step29({}, first.active, first)
+  assert.equal(second.active.current, 'b')
+  assert.notEqual(second.sets[0].id, second.sets[1].id)
+  assert.equal(log29.sets.length, 0)
+})
+test('슈퍼세트는 다음 동작으로 바로 이동하고 드롭세트는 실제 입력 중량을 보존', () => {
+  const first = step29({ kind: '슈퍼세트' })
+  assert.equal(first.active.current, 'b')
+  assert.equal(first.until, 0)
+  const second = step29({ kind: '드롭세트', kg: 12.5 }, first.active, first)
+  assert.equal(second.sets[0].kind, '드롭세트')
+  assert.equal(second.sets[0].kg, 12.5)
+  assert.equal(second.sets[0].workout, 'work')
+  assert.equal(nextSlot(w29, [{ slot: 'a' }, { slot: 'a' }, { slot: 'b' }, { slot: 'b' }], false), undefined)
+})
+test('세션 시간에서 일시 정지를 제외하고 잘못된 입력은 일지를 변경하지 않는다', () => {
+  assert.equal(elapsed(w29, now29 + 2500), 2)
+  assert.equal(elapsed({ ...w29, seconds: 70, running: 0 }, now29), 70)
+  assert.throws(() => step29({}, { ...w29, running: 0 }))
+  for (const x of [{ reps: 0 }, { kg: -1 }, { rest: 50000 }, { kind: '<img>' }, { region: '?' }])
+    assert.throws(() => step29(x))
+})
+test('시간과 기구에 맞게 운동을 추천하고 주간 공백을 설명', () => {
+  const q = m => suggestToday({ minutes: m, tool: '덤벨' }, [], [], date20)
+  assert.equal(q(10).length, 2)
+  assert.equal(q(45).length, 5)
+  assert.ok(q(30).every(x => ['맨몸', '덤벨'].includes(x.equipment)))
+  assert.ok(q(10).some(x => x.reason.includes('기록 없음')))
+})
+test('주간 집계는 월요일 경계, 미래 기록, 월별 추이를 구분', () => {
+  assert.equal(weekStart('2027-01-03'), '2026-12-28')
+  const x = step29().sets[0]
+  const data = overview(
+    [x, { ...x, date: '2026-12-27' }, { ...x, date: '2026-12-30' }],
+    [{ date: date20, end: now29, seconds: 60 }],
+    date20,
+    'month'
+  )
+  assert.equal(data.days, 1)
+  assert.equal(data.body.등, 1)
+  assert.equal(data.summary.volume, 350)
+  assert.equal(data.points.at(-1).count, 2)
+  assert.equal(data.seconds, 60)
+  assert.equal(data.records[0].peak, 35)
+})
+test('명칭별 주요 부위와 직접 지정한 부위 우선', () => {
+  assert.equal(regionFor('레그 컬'), '하체')
+  assert.equal(regionFor('하이로우 머신'), '등')
+  assert.equal(regionFor('알 수 없음'), '기타')
+  assert.equal(overview([{ ...set24, region: '팔' }], [], date20).body.팔, 1)
+})
+test('자세 추이는 같은 기준끼리만 비교하며 양쪽 측정값이 있어야 차이를 표시', () => {
+  const data = [
+    { ...past21, form: { delta: 14, variation: 12 } },
+    { ...current21, form: { delta: 7, variation: 5 } }
+  ]
+  const lines = trends30(data)[0].changes.join(' ')
+  assert.match(lines, /14% → 7%/)
+  assert.match(lines, /12% → 5%/)
+  assert.deepEqual(trends30([data[0], { ...data[1], camera: 'front' }]), [])
+})
+function bundle30() {
+  const { summary, record } = envelope10()
+  const first = step29()
+  return {
+    format: 'form-lab-local/1',
+    records: [{ summary, record }],
+    log: {
+      ...first,
+      routines: [{ id: 'r1', name: '등', names: ['로우'] }],
+      workouts: [],
+      goal: 4,
+      plan: p24,
+      machines: [{ mode: 'row', title: '내 기구', vector: edgeFeatures(stripes22) }],
+      templates: [templateOf({ ...movement('row'), name: '내 로우' })]
+    }
+  }
+}
+test('기기 이전 시 세션은 일시 정지하고 분석과 기준·기구 설정을 유지', () => {
+  const b = bundle30(),
+    { records, log } = verifyBundle(b)
+  assert.equal(records[0].record.frames.length, 175)
+  assert.equal(log.active.running, 0)
+  assert.equal(log.templates[0].pattern, 'row')
+  assert.equal(log.machines[0].vector.length, 256)
+  assert.ok(validPlan(log.plan))
+  assert.equal(log.goal, 4)
+})
+test('같은 파일을 다시 가져와도 운동·분석·루틴을 중복 생성하지 않는다', () => {
+  const b = bundle30(),
+    first = mergeBundle(log29, [], b)
+  const second = mergeBundle(
+    { ...first.merged, goal: 7 },
+    first.records.map(x => x.summary),
+    b
+  )
+  assert.equal(second.records.length, 0)
+  assert.equal(second.added, 0)
+  assert.equal(second.merged.goal, 7)
+  assert.equal(second.merged.sets.length, 1)
+})
+test('백업 형식과 잘못된 좌표·기구 벡터·세션 슬롯·음수 중량을 거부', () => {
+  const b = bundle30()
+  for (const mutate of [
+    x => (x.format = '?'),
+    x => (x.records[0].record.frames[0].t = -1),
+    x => (x.log.machines[0].vector[0] = -1),
+    x => (x.log.active.current = 'bad'),
+    x => (x.log.sets[0].kg = -1),
+    x => x.log.sets.push(x.log.sets[0])
+  ]) {
+    const x = structuredClone(b)
+    mutate(x)
+    assert.throws(() => verifyBundle(x))
+  }
+})
+test('분석 파일 없는 연결 세트를 제외하고 한도를 넘는 분석은 병합하지 않는다', () => {
+  const b = bundle30()
+  b.log.sets[0].video = 'f'.repeat(64) + ':100'
+  assert.equal(mergeBundle(log29, [], b).missing, 1)
+  assert.throws(() =>
+    mergeBundle(
+      log29,
+      Array.from({ length: 120 }, (_, i) => ({ key: i })),
+      b
+    )
+  )
+})
+test('일지 CSV에서 쉼표·따옴표·줄바꿈과 수식처럼 보이는 이름을 안전하게 처리', () => {
+  const csv = csvOf([{ ...set24, title: '=2+2,"가"\n나' }])
+  assert.ok(csv.startsWith('\uFEFF'))
+  assert.ok(csv.includes("'=2+2,"))
+  assert.ok(csv.includes('""가""'))
+})
+
+test('오늘 계획으로 운동을 열 때 이미 기록한 세트는 한 번만 차감한다', () => {
+  const remaining = remainingToday(p24, [set24], date20)
+  assert.equal(remaining[0].sets, x24.sets - 1)
+  assert.ok(!remainingToday(p24, Array(x24.sets).fill(set24), date20).some(x => x.title === set24.title))
+  assert.deepEqual(remainingToday(p24, [], '2026-12-28'), [])
+})
+test('같은 운동명도 사용한 기구와 팔에 따라 개인 최고 기록을 분리한다', () => {
+  const sets = [set24, { ...set24, arm: '왼팔' }, { ...set24, equipment: '덤벨' }]
+  assert.equal(overview(sets, [], date20).records.length, 3)
 })

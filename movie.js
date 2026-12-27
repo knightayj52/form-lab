@@ -1,7 +1,8 @@
 // © 2026 영쌤클래스 · 교육용으로 제작 · 무단 복제·재배포 금지
 import { render } from './draw.js'
 import { seekVideo } from './media.js'
-import { nearest } from './engine.js'
+import { traceIds } from './scenes.js'
+import { nearest, good } from './engine.js'
 // 한글 단어가 너무 길어지면 글자 단위로 나눈다. 마지막 줄까지 항상 표시한다.
 export function wrapText(text, width, measure) {
   const lines = []
@@ -41,6 +42,23 @@ export function moviePlan(opt, lo, hi) {
     : []
   return { stops, duration: hi - lo + stops.reduce((sum, x) => sum + x.seconds, 0) + (opt.coaching ? 3 : 0) }
 }
+// 하이라이트는 중첩된 장면을 합치고 원본과 합성 예시에서 같은 시간표를 사용한다.
+export function clipSchedule(stops, lo, hi, style) {
+  const focus = style === 'pt' || style === 'highlight'
+  if (!focus || !stops.length) return [{ a: lo, e: hi, rate: 1 }]
+  const parts = []
+  let cursor = lo
+  for (const x of stops) {
+    const a = Math.max(lo, x.t - 0.85),
+      e = Math.min(hi, x.t + 0.65)
+    if (cursor < a && style === 'pt') parts.push({ a: cursor, e: a, rate: 1 })
+    if (parts.at(-1)?.rate === 0.5 && a <= cursor) parts.at(-1).e = e
+    else parts.push({ a, e, rate: 0.5 })
+    cursor = e
+  }
+  if (cursor < hi && style === 'pt') parts.push({ a: cursor, e: hi, rate: 1 })
+  return parts
+}
 export async function recordVideo(v, state, opt, active, signal, progress) {
   const canvas = document.createElement('canvas')
   if (!canvas.captureStream || !window.MediaRecorder)
@@ -50,7 +68,17 @@ export async function recordVideo(v, state, opt, active, signal, progress) {
   )
   if (!mimeType) throw Error('지원되는 영상 녹화 형식이 없습니다.')
   const { lo, hi, frames } = state
-  const { stops, duration } = moviePlan(opt, lo, hi)
+  const { stops } = moviePlan(opt, lo, hi)
+  const clips = clipSchedule(stops, lo, hi, opt.style)
+  const duration =
+    clips.reduce((v, x) => v + (x.e - x.a) / x.rate, 0) +
+    stops.reduce((v, x) => v + x.seconds, 0) +
+    (opt.coaching ? 3 : 0)
+  let clip = 0,
+    part = clips[0],
+    offset = 0
+  const priorRate = v?.playbackRate
+
   const w = v?.videoWidth || 960,
     h = v?.videoHeight || 540
   const ratio = Math.min(1280 / Math.max(w, h), Math.max(1, 480 / w))
@@ -76,8 +104,22 @@ export async function recordVideo(v, state, opt, active, signal, progress) {
     const { phase, side, r } = active(t),
       f = frames[nearest(frames, t)]
     const focus = scene?.side ?? side
+    const target = scene ? opt.statistics?.[scene.i] : r
+    const ref =
+      opt.echo &&
+      target &&
+      target.arm !== '미확인' &&
+      opt.statistics?.find(x => x.e <= target.a && x.arm === target.arm && x.rom > 0)
+    const point =
+      scene && !scene.held && Math.abs(t - f.t) < 0.15
+        ? f.p[traceIds(scene.joint || opt.key, focus)[0]]
+        : null
+    const crop =
+      good(point) && part.rate < 1 ? { x: point.x, y: point.y, width: w * 0.64, height: h * 0.64 } : opt.crop
     render(picture, v, Math.abs(t - f.t) < 0.15 ? f : null, frames, {
       ...opt,
+      crop,
+      reference: ref ? { ref, target } : null,
       scene,
       rep: scene ? state.reps[scene.i] : r,
       overlay: true,
@@ -110,7 +152,16 @@ export async function recordVideo(v, state, opt, active, signal, progress) {
         )
       else {
         label(phase || '준비 · 움직임 확인', visibleHeight + size * 3.7, 1.3, '#ffffff')
-        label('파란 선은 관절이 지나온 경로입니다', visibleHeight + size * 6.6, 0.8, '#acdff4')
+        label(
+          ref
+            ? '하늘색 잔상은 앞선 반복의 같은 단계입니다'
+            : part.rate < 1
+              ? '0.5배속 · 전환 동작을 확인하세요'
+              : '파란 선은 관절이 지나온 경로입니다',
+          visibleHeight + size * 6.6,
+          0.8,
+          '#acdff4'
+        )
       }
     }
     g.fillStyle = '#0d1116df'
@@ -139,9 +190,9 @@ export async function recordVideo(v, state, opt, active, signal, progress) {
       '#b7c7c9'
     )
   }
-  if (v) await seekVideo(v, lo, signal)
+  if (v) await seekVideo(v, part.a, signal)
   signal.throwIfAborted()
-  paint(lo)
+  paint(part.a)
   const stream = canvas.captureStream(30),
     parts = []
   const watch = new AbortController()
@@ -164,13 +215,17 @@ export async function recordVideo(v, state, opt, active, signal, progress) {
         () => fail(Error('녹화 시간이 초과됐습니다. 짧은 구간에서 시도하세요.')),
         1000 * (duration + 25)
       )
-      let start = 0,
+      let partStart = part.a,
+        start = 0,
         index = 0,
         held = 0,
         freeze = null,
         ending = null
       const resume = async () => {
-        if (v && !v.ended && v.currentTime < hi) await v.play()
+        if (v) {
+          v.playbackRate = part.rate
+          if (!v.ended && v.currentTime < part.e) await v.play()
+        }
         if (!watch.signal.aborted) {
           start = performance.now()
           raf = requestAnimationFrame(tick)
@@ -194,22 +249,40 @@ export async function recordVideo(v, state, opt, active, signal, progress) {
             if (elapsed >= x.seconds) {
               held += x.seconds
               freeze = null
+              start = now
+              partStart = x.t
               if (v && x.t < hi && !v.ended) await v.play()
             } else {
               paint(x.t, x)
-              progress((x.t - lo + held + elapsed) / duration)
+              progress((offset + (x.t - part.a) / part.rate + held + elapsed) / duration)
             }
           } else {
-            const t = Math.max(lo, Math.min(hi, v ? v.currentTime : lo + (now - start) / 1000 - held))
+            const t = Math.max(
+              part.a,
+              Math.min(part.e, v ? v.currentTime : partStart + ((now - start) * part.rate) / 1000)
+            )
             const next = stops[index]
-            if (next && (t >= next.t || v?.ended)) {
+            if (next && next.t <= part.e && (t >= next.t || v?.ended)) {
               v?.pause()
               if (v && Math.abs(t - next.t) > 0.045) await seekVideo(v, next.t, signal)
               if (watch.signal.aborted) return
               paint(next.t, next)
               freeze = { scene: next, at: performance.now() }
               index++
-            } else if (v?.ended || t >= hi) {
+            } else if ((v?.ended || t >= part.e) && clip + 1 < clips.length) {
+              offset += (part.e - part.a) / part.rate
+              part = clips[++clip]
+              partStart = part.a
+              if (v) {
+                v.pause()
+                if (Math.abs(v.currentTime - part.a) > 0.06) await seekVideo(v, part.a, signal)
+                signal.throwIfAborted()
+                v.playbackRate = part.rate
+                await v.play()
+              }
+              start = performance.now()
+              paint(part.a)
+            } else if (v?.ended || t >= part.e) {
               v?.pause()
               if (!panel) {
                 progress(1)
@@ -220,7 +293,7 @@ export async function recordVideo(v, state, opt, active, signal, progress) {
               endCard()
             } else {
               paint(t)
-              progress((t - lo + held) / duration)
+              progress((offset + (t - part.a) / part.rate + held) / duration)
             }
           }
           if (!watch.signal.aborted) raf = requestAnimationFrame(tick)
@@ -229,7 +302,7 @@ export async function recordVideo(v, state, opt, active, signal, progress) {
         }
       }
       recorder.start(1000)
-      if (v) v.playbackRate = 1
+
       resume().catch(fail)
     })
     signal.throwIfAborted()
@@ -238,6 +311,7 @@ export async function recordVideo(v, state, opt, active, signal, progress) {
   } finally {
     watch.abort()
     v?.pause()
+    if (v && priorRate) v.playbackRate = priorRate
     clearTimeout(timer)
     cancelAnimationFrame(raf)
     if (recorder?.state === 'recording') recorder.stop()

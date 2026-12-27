@@ -83,6 +83,17 @@ function frontExample(t, exercise) {
   return { p, t }
 }
 export function demoFrame(t, exercise = 'squat') {
+  if (exercise === 'alternate') {
+    const f = frontExample(t, 'highrow'),
+      rest = frontExample(0, 'highrow')
+    const side = Math.floor(Math.max(0, t - 0.4) / 3) % 2
+    for (const k of [13, 15]) f.p[k + 1 - side] = rest.p[k + 1 - side]
+    return f
+  }
+  if (exercise === 'hold') {
+    const f = exampleFrame(t < 2 ? t : t < 10 ? 2 : Math.min(3.5, t - 8), 'bridge')
+    return { ...f, t }
+  }
   if (exercise === 'frontSquat' || exercise === 'highrow') return frontExample(t, exercise)
   const p = {},
     q = (i, x, y) => (p[i] = { x, y, v: 0.99 })
@@ -294,7 +305,9 @@ export function render(canvas, source, frame, frames, opt) {
   g.clip()
   if (source) {
     if (source.readyState >= 2) g.drawImage(source, 0, 0, w, h)
-  } else if (opt.example) mannequin(g, exampleFrame(frame?.t || 0, opt.example).p, opt.example)
+  } else if (['alternate', 'hold'].includes(opt.example))
+    mannequin(g, demoFrame(frame?.t || 0, opt.example).p, opt.exercise)
+  else if (opt.example) mannequin(g, exampleFrame(frame?.t || 0, opt.example).p, opt.example)
   else if (!opt.pointsOnly) mannequin(g, demoFrame(frame?.t || 0, opt.exercise).p, opt.exercise)
   const u = (opt.scale || 2) / z,
     front = opt.exercise === 'frontSquat',

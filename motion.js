@@ -109,6 +109,23 @@ export function describe(state) {
     }
     return row
   })
+  // 쉬는 팔이 위에서 멈추는 경우에는 위쪽 손목만으로 교대 당김을 놓친다.
+  // 두 손목이 충분히 보이고 아래쪽 신호로만 추가 복귀를 확인한 경우를 구분한다.
+  if (
+    high &&
+    rows.length >= 8 &&
+    rows.filter(r => r.left != null && r.right != null).length >= rows.length * 0.85
+  ) {
+    const lower = rows.map(r => ({
+      ...r,
+      pull: r.left != null && r.right != null ? Math.max(r.left, r.right) : null
+    }))
+    const low = cycles(lower, 'pull', 1, state.id.height).reps
+    if (low.length && low.length > cycles(rows, 'pull', 1, state.id.height).reps.length) {
+      const single = ['left', 'right'].flatMap(k => cycles(rows, k, 1, state.id.height).reps)
+      if (low.every(r => single.some(x => Math.abs(x.c - r.c) < 0.28))) return { rows: lower, base, key }
+    }
+  }
   return { rows, base, key }
 }
 export function cycles(rows, key, direction, height, pattern = '') {

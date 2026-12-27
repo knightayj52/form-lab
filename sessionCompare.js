@@ -184,7 +184,7 @@ export function compareSessions({ list, open, modal, snapshot, active, demo = fa
       esc(groupLabel(list[0])) +
       '</small><div class="pairGrid">' +
       columns +
-      '</div><input type="range" min="0" max="100" value="0" aria-label="두 동작 진행률"><div class="pairControls"><button data-at="0">시작</button><button data-at="50">전환</button><button data-at="100">끝</button><button class="cta" id="pairPlay">함께 재생</button></div><label class="pairFit"><input type="checkbox" checked>동작에 맞춰 확대</label><small role="status" id="pairStatus"></small><button class="wide" id="savePair">비교 영상 저장 · 9:16</button><a class="green" hidden id="pairDownload">비교 영상 내려받기</a><div class="reportChange" id="pairChanges"></div><div class="reportNotes" id="pairNotes"></div><small>두 반복의 시작·전환점·끝을 맞춰 재생합니다. 시간은 원본 기준입니다. 이동 폭은 몸통 길이를 100%로 봅니다. 같은 방향과 중량에서 비교하세요. ' +
+      '</div><input type="range" min="0" max="100" value="0" aria-label="두 동작 진행률"><div class="pairControls"><button data-at="0">시작</button><button data-at="50">전환</button><button data-at="100">끝</button><button class="cta" id="pairPlay">함께 재생</button></div><label class="pairFit"><input type="checkbox" checked>동작에 맞춰 확대</label><small role="status" id="pairStatus"></small><label>영상 유형<select id="pairStyle"><option value="pair">이전·현재 비교</option><option value="growth">성장 기록 · 날짜와 세트 변화</option></select></label><button class="wide" id="savePair">비교 영상 저장 · 9:16</button><a class="green" hidden id="pairDownload">비교 영상 내려받기</a><div class="reportChange" id="pairChanges"></div><div class="reportNotes" id="pairNotes"></div><small>두 반복의 시작·전환점·끝을 맞춰 재생합니다. 시간은 원본 기준입니다. 이동 폭은 몸통 길이를 100%로 봅니다. 같은 방향과 중량에서 비교하세요. ' +
       (demo
         ? '모의 관절로 만든 예시입니다.'
         : '원본을 연결하면 관절 아래에 영상이 표시됩니다. 이 창을 닫으면 연결이 해제됩니다.') +
@@ -408,6 +408,8 @@ export function compareSessions({ list, open, modal, snapshot, active, demo = fa
     play.textContent = '일시 정지'
     paint()
   }
+  const filmStyle = root.querySelector('#pairStyle')
+  filmStyle.onchange = discard
   save.onclick = async () => {
     if (exporting) {
       exporting.abort()
@@ -433,11 +435,22 @@ export function compareSessions({ list, open, modal, snapshot, active, demo = fa
     document.addEventListener('visibilitychange', cancel)
     let message
     try {
+      const [a, b] = sides.map(s => s.data.summary)
+      const growth = filmStyle.value === 'growth'
       const result = await pairFilm({
+        growth,
+
         sides,
         demo,
         signal: ctl.signal,
-        details: repChanges(...sides.map(chosen), sides[0].data.key),
+        details: growth
+          ? [
+              dayLabel(a.when) + ' → ' + dayLabel(b.when),
+              '세트 반복 수 ' + a.reps + '회 → ' + b.reps + '회',
+              ...repChanges(...sides.map(chosen), sides[0].data.key).slice(0, 1),
+              ...observations([a, b]).slice(0, 2)
+            ]
+          : repChanges(...sides.map(chosen), sides[0].data.key),
         frame: async p => {
           slider.value = p
           save.textContent = '저장 중 ' + p + '% · 취소'

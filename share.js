@@ -136,7 +136,7 @@ export async function savePdf(text) {
   }
   download(pdfBytes(pages), 'growth.pdf')
 }
-export async function pairFilm({ sides, demo, signal, frame, details }) {
+export async function pairFilm({ sides, demo, signal, frame, details, growth = false }) {
   const c = canvasFor(720, 1280),
     g = c.getContext('2d')
   const type =
@@ -169,7 +169,14 @@ export async function pairFilm({ sides, demo, signal, frame, details }) {
       signal.throwIfAborted()
       g.fillStyle = '#0d1417'
       g.fillRect(0, 0, 720, 1280)
-      text('FORM LAB  /  ' + (demo ? '비교 예시' : '동작 비교'), 32, 75, 34, '#bdff32')
+      text(
+        'FORM LAB  /  ' +
+          (growth ? (demo ? '성장 기록 예시' : '성장 기록') : demo ? '비교 예시' : '동작 비교'),
+        32,
+        75,
+        34,
+        '#bdff32'
+      )
       text(sides[0].data.summary.title, 32, 141, 42)
       sides.forEach((s, j) => {
         const x = 16 + 348 * j

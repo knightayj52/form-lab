@@ -1,4 +1,8 @@
 // © 2026 영쌤클래스 · 교육용으로 제작 · 무단 복제·재배포 금지
+import { analyzeMotion, motionHtml, formNumbers } from './dynamics.js'
+import { workoutUI } from './workout.js'
+import { dashboard30 } from './training.js'
+import { openVault, templateOf } from './vault.js'
 import { openEquipment } from './equipment.js'
 import { insight } from './insight.js'
 import { openGuidePair } from './guidePair.js'
@@ -91,7 +95,7 @@ click('settings', () => {
       $('explain').textContent +
       '</p><p>' +
       note +
-      '</p><small>FORM LAB v0.25.0 · 분석은 이 기기에서 진행됩니다. 마이에서 Google Drive 백업을 선택할 수 있습니다.<br>© 2026 영쌤클래스 · 교육용으로 제작 · 무단 복제·재배포 금지</small>'
+      '</p><small>FORM LAB v0.30.0 · 분석은 이 기기에서 진행됩니다. 마이에서 Google Drive 백업을 선택할 수 있습니다.<br>© 2026 영쌤클래스 · 교육용으로 제작 · 무단 복제·재배포 금지</small>'
   )
   $('fps').onchange = e => {
     fps = clamp(+e.target.value || 25, 1, 240)
@@ -144,7 +148,9 @@ let scale = null,
 const front = () => state?.exercise === 'frontSquat'
 const squat = () => state?.exercise === 'squat',
   high = () => state?.exercise === 'highrow'
-let firstSign = 0,
+let dynamic = null,
+  savedSetup = null,
+  firstSign = 0,
   scenes = [],
   preferred = null
 const typed = () => patternOf(state)
@@ -190,7 +196,8 @@ function homeHint() {
     ? '예시 · ' + p.example + ' / ' + p.view
     : '이름은 기록용입니다. 동작을 고르거나 분석 후 측정한 관절에 맞춰 선택하세요.'
 }
-function updateHome() {
+function updateHome(keep = false) {
+  if (keep !== true) savedSetup = null
   const sport = $('sport').value,
     custom = sport === 'custom',
     p = homePattern()
@@ -205,7 +212,7 @@ function updateHome() {
       ? p
         ? '유형 예시'
         : '밀기 예시'
-      : { frontSquat: '정면 예시', highrow: '하이로우 예시' }[sport] || '스쿼트 예시'
+      : { frontSquat: '정면 예시', highrow: '하이로우 예시', hold: '정지 구간 예시' }[sport] || '스쿼트 예시'
   )
   put('hint', homeHint())
   put('guideTitle', (p?.label || profiles[sport][0]) + ' · 자세 안내')
@@ -238,6 +245,7 @@ const config = exercise => ({
   customName: ''
 })
 function homeConfig() {
+  if (savedSetup) return { ...savedSetup }
   const exercise = $('sport').value
   return exercise === 'custom'
     ? {
@@ -317,7 +325,7 @@ function sync() {
         ? explain
         : '팔꿈치는 어깨–팔꿈치–손목, 어깨는 고관절–어깨–팔꿈치의 화면상 내각입니다. 손목이 겹치거나 팔이 짧게 투영되면 팔꿈치 각도를 숨깁니다. 몸통은 어깨와 고관절을 잇는 선의 수직선 대비 기울기입니다. ' +
           (high()
-            ? '위쪽 손목의 세로 좌표로 당김과 복귀를 검출하고, 좌우 손목 이동 폭으로 사용한 팔을 추정합니다. '
+            ? '두 손목의 세로 좌표로 당김과 복귀를 검출하고, 좌우 손목 이동 폭으로 사용한 팔을 추정합니다. '
             : '') +
           '이동 폭은 분석 구간의 최댓값과 최솟값의 차이입니다. 몸통 변화는 기울기의 10~90 백분위 차이입니다. 낮은 신뢰도는 수치에서 제외합니다. 스페이스로 재생하고 방향키로 프레임을 이동하세요.'
   )
@@ -678,11 +686,103 @@ const journal = createJournal({
     ).catch(e => put('logError', e.message))
 })
 journal.switchSpace(db.scope)
+const openWorkout = workoutUI({ open, modal, journal, records: () => sessions, toast })
+click('workout30', openWorkout)
+click('vault30', async () => {
+  const storage = db
+  if (!(await flush())) return toast('먼저 저장하지 못한 분석을 확인하세요.')
+  if (storage === db && !modal.open) openVault({ open, db, journal, reload: loadSessions, modal })
+})
+function templates() {
+  const list = journal.data().templates || []
+  html(
+    'saved30',
+    list.length
+      ? list
+          .map(
+            (t, i) =>
+              '<div class="between"><button data-template="' +
+              i +
+              '">' +
+              esc(t.name) +
+              '</button><button data-forget="' +
+              i +
+              '">삭제</button></div>'
+          )
+          .join('')
+      : '<small>촬영 방향, 측정 기준과 유형을 다음 운동에서도 사용할 수 있습니다.</small>'
+  )
+  $('saved30').onclick = e => {
+    const b = e.target.closest('button')
+    if (!b) return
+    if (b.dataset.forget != null) {
+      if (confirm('저장한 분석 기준을 삭제할까요?')) {
+        journal.patch({ templates: list.filter((x, i) => i !== +b.dataset.forget) })
+        savedSetup = null
+      }
+      return
+    }
+    const t = list[+b.dataset.template]
+    $('sport').value = t.exercise
+    $('homeName').value = t.customName
+    $('homePattern').value = t.pattern
+    if (t.exercise !== 'custom') preset = t.exercise
+    savedSetup = t
+    updateHome(true)
+    $('templates30').open = false
+    put(
+      'hint',
+      t.name +
+        ' · ' +
+        views[t.camera] +
+        ' · ' +
+        (signals[t.signal] || '손목 세로') +
+        ' · ' +
+        (t.autoSide ? '자동 측정' : t.side ? '오른쪽' : '왼쪽')
+    )
+  }
+}
+function remember(cfg) {
+  const list = journal.data().templates || []
+  open(
+    '내 분석 기준 저장',
+    '<form class="journal" id="saveTemplate"><label>기준 이름<input required maxlength="40" name="name" value="' +
+      esc(cfg.customName || patterns[cfg.pattern]?.label || profiles[cfg.exercise][0]) +
+      '"></label><small>운동 유형, 측정 관절과 방향, 보조 항목, 촬영 방향과 좌우 설정을 저장합니다. 직접 입력한 운동은 기준 이름을 운동명으로 사용합니다.</small><span id="logError" role="alert"></span><button class="cta">저장</button></form>'
+  )
+  $('saveTemplate').onsubmit = e => {
+    e.preventDefault()
+    const name = e.target.elements.name.value.trim()
+    if (!name) return put('logError', '기준 이름을 입력하세요.')
+    const prior = list.filter(x => x.name !== name)
+    if (prior.length === list.length && list.length >= 40)
+      return put('logError', '최대 40개까지 저장할 수 있습니다.')
+    if (prior.length < list.length && !confirm('같은 이름의 기준을 바꿀까요?')) return
+    const item = templateOf({ ...cfg, name, side: cfg.side ?? 0 })
+    if (journal.patch({ templates: [item, ...prior] })) {
+      modal.close()
+      toast('새 운동 분석 → 내 분석 기준에서 적용하세요.')
+    }
+  }
+}
+click('remember30', () => remember(state))
+click('rememberHome', () => remember(homeConfig()))
 function updateSessions() {
   sessions = rawSessions.map(journal.attach).sort((a, b) => chronological(b, a))
   dashboard()
 }
 function dashboard() {
+  const session = journal.data().active
+  put('sessionTitle', session ? '운동 이어하기' : '오늘 운동 시작')
+  put(
+    'sessionHint',
+    session
+      ? (session.running ? '진행 중 · ' : '일시 정지 · ') +
+          session.items.find(x => x.id === session.current).title
+      : '기록으로 추천받기 · 직접 구성'
+  )
+  templates()
+  dashboard30($('training30'), journal, sessions, openWorkout)
   const sets = allSets(journal.manual(), sessions)
   const plan = todayPlan(journal.plan(), sets)
   put('todayHeading', plan?.title || '나의 운동 계획')
@@ -791,6 +891,8 @@ $('samples').onclick = e => {
   const id = e.target.closest('[data-sample]')?.dataset.sample
   if (id) demo('custom', id)
 }
+click('switchDemo', () => demo('alternate'))
+click('holdDemo', () => demo('hold'))
 click('quickDemo', () => demo('squat'))
 for (const id of ['customize', 'allTypes']) click(id, () => view('newSet'))
 for (const id of ['accountNav', 'accountQuick']) click(id, () => view('account'))
@@ -933,7 +1035,8 @@ async function load(file) {
         hi: Math.min(180, id.duration),
         frames: [],
         reps: [],
-        side: 0
+        side: savedSetup?.side ?? 0,
+        lockedSide: !!savedSetup && !savedSetup.autoSide
       },
       video,
       table,
@@ -963,15 +1066,22 @@ async function load(file) {
 click('demo', () => demo($('sport').value, $('homePattern').value))
 async function demo(sport, pattern) {
   if (busy || !replaceOK() || !(await canLeave())) return
-  const exercise = ['highrow', 'frontSquat', 'custom'].includes(sport) ? sport : 'squat'
+  const specialDemo = sport === 'alternate' || sport === 'hold'
+  const exercise =
+    sport === 'alternate'
+      ? 'highrow'
+      : ['highrow', 'frontSquat', 'custom', 'hold'].includes(sport)
+        ? sport
+        : 'squat'
   const example = exercise === 'custom' ? (Object.hasOwn(patterns, pattern) ? pattern : 'press') : null
   const frames = Array.from({ length: 175 }, (_, i) =>
-    example ? exampleFrame(i / 12, example) : demoFrame(i / 12, exercise)
+    example ? exampleFrame(i / 12, example) : demoFrame(i / 12, specialDemo ? sport : exercise)
   )
   const data = {
     ...config(exercise),
     ...(example ? patternConfig(example) : {}),
-    example,
+    example: specialDemo ? sport : example,
+    ...(sport === 'alternate' ? { camera: 'front' } : {}),
     id: {
       duration: 14.5,
       width: 960,
@@ -979,7 +1089,14 @@ async function demo(sport, pattern) {
       size: 0,
       digest: exercise === 'squat' ? 'synthetic-04' : 'synthetic-' + (example || exercise)
     },
-    name: (example ? patterns[example].label + ' · ' : '') + '예시 체험 · 모의 관절 데이터',
+    name:
+      (specialDemo
+        ? sport === 'alternate'
+          ? '좌우 교대 · '
+          : '정지 · '
+        : example
+          ? patterns[example].label + ' · '
+          : '') + '예시 체험 · 모의 관절 데이터',
     lo: 0,
     hi: 14.5,
     side: 1,
@@ -1249,7 +1366,7 @@ click('analyze', async () => {
       ),
       new Promise((_, reject) => ctl.signal.addEventListener('abort', () => reject(ctl.signal.reason)))
     ])
-    const side = sideOf(frames)
+    const side = state.lockedSide ? state.side : sideOf(frames)
     const reps = []
     Object.assign(state, { lo, hi, side, frames, reps, method })
     recalculate()
@@ -1335,6 +1452,7 @@ $('side').onchange = () => {
   pause()
   checkpoint()
   state.side = +$('side').value
+  state.lockedSide = true
   state.autoSide = false
   $('autoSide').checked = false
   if (generic() && key !== 'manual') recalculate()
@@ -1516,11 +1634,20 @@ function coaching(i, j) {
 }
 function filmHint() {
   const n = highlights(scenes).length
+  $('echo30').disabled = key === 'manual' || stats.length < 2
+  $('filmStyle').querySelector('[value="highlight"]').disabled = !n
+  if (!n && $('filmStyle').value === 'highlight') $('filmStyle').value = 'coach'
   put(
     'filmHint',
-    ($('filmStyle').value !== 'basic'
-      ? (n ? '핵심 ' + n + '장면을 잠시 멈추고 설명합니다. ' : '') + '마지막에 세트 요약을 넣습니다. '
-      : '관절과 운동 단계를 표시합니다. ') + '무음 · 화면을 열어 두세요.'
+    ($('filmStyle').value === 'highlight'
+      ? '장면 전후를 0.5배속으로 이어 붙입니다. '
+      : $('filmStyle').value === 'pt'
+        ? '핵심 구간을 0.5배속으로 바꾸고 관절이 보이면 확대합니다. '
+        : '') +
+      ($('filmStyle').value !== 'basic'
+        ? (n ? '핵심 ' + n + '장면을 잠시 멈추고 설명합니다. ' : '') + '마지막에 세트 요약을 넣습니다. '
+        : '관절과 운동 단계를 표시합니다. ') +
+      '무음 · 화면을 열어 두세요.'
   )
 }
 $('filmStyle').onchange = filmHint
@@ -1541,7 +1668,49 @@ $('sceneLinks').onclick = e => {
   $('player').scrollIntoView({ block: 'start' })
 }
 function showPersonal(s) {
-  $('insight').hidden = !stats.length
+  $('motion30').hidden = !dynamic
+  if (dynamic) {
+    const item = v ? journal.attach(s) : s
+    const past = v
+      ? compatible(sessions, item)
+          .filter(
+            a =>
+              a.key !== item.key &&
+              chronological(a, item) < 0 &&
+              conditionLabel(a.log) === conditionLabel(item.log) &&
+              a.measuredSide === item.measuredSide
+          )
+          .at(-1)
+      : null
+    html('motion30', motionHtml(dynamic, state, key, stats, past, item))
+    $('motion30').onclick = e => {
+      const b = e.target.closest('button')
+      if (!b) return
+      if (b.dataset.moment != null) {
+        clearGhost()
+        pause()
+        jump(+b.dataset.moment)
+        $('player').scrollIntoView({ block: 'start' })
+      }
+      if (b.id === 'level30') {
+        const show = b.textContent === '상세 분석'
+        b.textContent = show ? '간단히 보기' : '상세 분석'
+        $('motion30')
+          .querySelectorAll('.note30 small')
+          .forEach(el => (el.hidden = !show))
+      }
+      if (b.id === 'applyHolds' && (!stats.length || confirm('현재 수동 구간을 정지 구간으로 교체할까요?'))) {
+        pause()
+        checkpoint()
+        state.reps = dynamic.holds.map(x => ({ ...x }))
+        selected = 0
+        clock.segment = null
+        refresh()
+        jump(state.reps[0].a)
+      }
+    }
+  }
+  $('insight').hidden = !stats.length || key === 'manual'
   $('personal').hidden = !stats.length
   if (!stats.length) {
     html('personal', '')
@@ -1673,6 +1842,7 @@ function refresh(save = true) {
   scale = torsoScale(frames)
   issues = found.issues
   stats = reps.map(r => (squat() ? metrics(rows, r) : summarize(rows, r, key)))
+  dynamic = frames.length ? analyzeMotion({ state, stats, key, base, rows, scale }) : null
   report = coach({ ...state, stats, base, resolved: key })
   for (const option of $('focus').options)
     option.disabled = !allowedFocus(state.signal === 'auto' && !rows.length ? 'auto' : key, option.value)
@@ -1685,6 +1855,9 @@ function refresh(save = true) {
       : []
   put('configSummary', typed()?.label || metricName())
   $('jumps').hidden = !stats.length
+  const motionTab = $('jumps').children[1]
+  motionTab.dataset.jump = key === 'manual' ? 'motion30' : 'insight'
+  motionTab.textContent = key === 'manual' ? '정지 구간' : '맞춤 코치'
   $('cloudOriginal').hidden = !v || !sourceFile
   $('cloudOriginal').lastChild.textContent = cloud.canVideo()
     ? '원본 영상 Drive에 저장'
@@ -1916,6 +2089,10 @@ function summaryOf() {
     unit: unit(key) === 'px' ? '%' : '°',
     reps: stats.length,
     avgTotal: mean('total'),
+    form: {
+      variation: formNumbers(stats)?.variation ?? null,
+      delta: ['front', 'back'].includes(cameraOf(state)) ? (dynamic?.sides?.delta ?? null) : null
+    },
     ...(!['frontSquat', 'highrow'].includes(state.exercise) &&
     !['handGap', 'legGap', 'cross', 'manual'].includes(key)
       ? { measuredSide: base }
@@ -2018,6 +2195,9 @@ const cloud = setupAccount({
     trial = null
     loadTitle = ''
     html('personal', '')
+    dynamic = savedSetup = null
+    html('insight', '')
+    html('motion30', '')
     journal.switchSpace(next.scope)
     examples = visibleReport = reportSelection = null
     reportDays = 0
@@ -2302,6 +2482,9 @@ click('movie', async () => {
     const plan = {
       ...options(),
       reference: null,
+      statistics: stats,
+      style: $('filmStyle').value,
+      echo: $('echo30').checked && !$('echo30').disabled,
       vertical: $('filmStyle').value === 'vertical',
       crop: $('filmStyle').value === 'vertical' ? movementBox(state.frames, state.id) : null,
       coaching,
@@ -2358,6 +2541,13 @@ click('movie', async () => {
 })
 
 $('upload').disabled = $('demo').disabled = false
+if (location.hash === '#hold') demo('hold')
+if (location.hash === '#alternate') demo('alternate')
+if (location.hash === '#workout')
+  loadSessions().then(() => {
+    if (!modal.open) openWorkout()
+  })
+if (location.hash === '#backup') $('vault30').click()
 if (location.hash === '#machine') scanEquipment()
 if (location.hash === '#coach') demo('custom', 'row')
 if (location.hash === '#live') startLive()

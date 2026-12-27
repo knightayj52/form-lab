@@ -114,7 +114,33 @@ export function storageFor(subject) {
       }
     })
   }
-  return { listSessions, saveSession, loadSession, deleteSession, snapshot, scope: accountName(subject) }
+  function addMissing(items) {
+    return run('readwrite', (summaries, records, abort) => {
+      const keys = summaries.getAllKeys()
+      keys.onsuccess = () => {
+        const pending = items.filter(item => !keys.result.includes(item.summary.key))
+        if (keys.result.length + pending.length > KEEP)
+          return abort(Error('분석 기록 120개 한도를 초과합니다.'))
+        try {
+          for (const { summary, record } of pending) {
+            summaries.add(summary)
+            records.add({ key: summary.key, record })
+          }
+        } catch (e) {
+          abort(e)
+        }
+      }
+    })
+  }
+  return {
+    listSessions,
+    saveSession,
+    loadSession,
+    deleteSession,
+    snapshot,
+    addMissing,
+    scope: accountName(subject)
+  }
 }
 export const guest = storageFor('')
 export const { listSessions, saveSession, loadSession, deleteSession } = guest

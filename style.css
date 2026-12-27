@@ -3148,3 +3148,309 @@ nav button,
     height: 35px;
   }
 }
+
+/* 운동 세션과 부위별 훈련 기록 */
+#workout30 {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 46px 1fr 22px;
+  align-items: center;
+  gap: 12px;
+  background: linear-gradient(115deg, #244041, #172526);
+  border: 1px solid #365454;
+  margin-bottom: 12px;
+  border-radius: 20px;
+  text-align: left;
+  padding: 14px;
+  color: #efffff;
+}
+#workout30 i:first-child {
+  display: grid;
+  place-items: center;
+  color: #082624;
+  background: #85e3d7;
+  border-radius: 50%;
+  width: 44px;
+  height: 44px;
+}
+#workout30 span {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+#workout30 small {
+  color: #abcecd;
+  font-weight: 500;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+#workout30 b {
+  font-size: 17px;
+}
+#motion30,
+#training30 {
+  display: grid;
+  gap: 14px;
+  margin-top: 14px;
+  overflow-wrap: anywhere;
+}
+#motion30 h3,
+#motion30 p,
+#training30 h2,
+#training30 p {
+  margin: 0;
+  line-height: 1.55;
+}
+#motion30 button,
+#training30 button,
+#saved30 button,
+#rememberHome,
+#remember30,
+#pairStyle {
+  min-height: 44px;
+}
+#motion30 details button {
+  width: 100%;
+  margin-top: 5px;
+}
+#motion30 details,
+#training30 details,
+#templates30,
+#session30 details {
+  border-top: 1px solid #30373b;
+  padding-top: 9px;
+}
+#templates30 {
+  margin: 14px 0;
+}
+#templates30 button,
+#session30 details button {
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+#saved30 > .between button:first-child {
+  flex: 1;
+  justify-content: flex-start;
+}
+#training30 summary,
+#templates30 summary,
+#motion30 summary,
+#session30 summary {
+  cursor: pointer;
+  padding: 5px 0;
+  font-weight: 650;
+}
+#training30 progress {
+  width: 100%;
+  accent-color: var(--lime);
+  height: 7px;
+}
+#training30 strong,
+#rest30 {
+  color: var(--lime);
+}
+#training30 #goal30 {
+  display: inline-block;
+  width: auto;
+  min-height: 41px;
+}
+#training30 details p {
+  font-size: 14px;
+  padding: 8px;
+  background: #161b1f;
+  border-radius: 10px;
+  margin-top: 6px;
+}
+.summary30,
+.stages30 {
+  display: grid;
+  gap: 6px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.summary30 span,
+.stages30 button {
+  display: grid;
+  gap: 6px;
+  padding: 12px 5px;
+  font-size: 12px;
+  text-align: center;
+  border-radius: 12px;
+  background: #20262b;
+  color: #bfcbd0;
+}
+.summary30 b,
+.stages30 b {
+  color: #fff;
+  font-size: 15px;
+}
+.stages30 b {
+  color: var(--lime);
+  font-size: 19px;
+}
+.body30 {
+  display: grid;
+  grid-template-columns: 1.7fr 1fr;
+  align-items: center;
+  background: #101518;
+  border-radius: 14px;
+  padding: 13px;
+  gap: 12px;
+}
+.body30 > div:first-child {
+  display: flex;
+  justify-content: center;
+}
+.body30 svg {
+  width: 50%;
+  max-width: 135px;
+  height: auto;
+}
+.body30 .between {
+  font-size: 13px;
+  line-height: 1.85;
+}
+.bars30 {
+  display: flex;
+  gap: 4px;
+  align-items: flex-end;
+}
+.bars30 div {
+  display: grid;
+  gap: 5px;
+  text-align: center;
+  font-size: 13px;
+  flex: 1;
+}
+.bars30 small {
+  font-size: 11px;
+}
+.bars30 i {
+  width: 68%;
+  margin: auto;
+  background: #627b77;
+  border-radius: 5px;
+}
+.bars30 div:last-child i {
+  background: var(--lime);
+}
+.rail30 {
+  min-width: 0;
+  display: flex;
+  gap: 7px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  padding: 1px 0 6px;
+}
+.rail30 > * {
+  flex-shrink: 0;
+  white-space: nowrap;
+  font-size: 13px;
+  padding: 8px;
+  border-radius: 12px;
+  background: #232a30;
+}
+.rail30 button[aria-pressed='true'] {
+  background: #2e3921;
+  color: var(--lime);
+  border-color: #67842f;
+}
+#build30 article,
+#recent30,
+#saved30,
+#session30 details[open] {
+  display: grid;
+  gap: 6px;
+}
+#build30 article {
+  border-left: 3px solid #89ab48;
+  padding-left: 12px;
+  margin-bottom: 14px;
+}
+#session30 .between button {
+  font-size: 13px;
+  padding-inline: 9px;
+}
+#session30 .rail30 button {
+  max-width: 212px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+#elapsed30 {
+  font-variant-numeric: tabular-nums;
+  font-size: 19px;
+}
+#session30 .coachIntro {
+  overflow-wrap: anywhere;
+}
+#session30 #round30 {
+  gap: 10px;
+}
+#session30 #round30 .twoCoach {
+  margin: 0;
+}
+#end30 {
+  color: #ffb98a;
+}
+#session30 #done30 {
+  min-height: 52px;
+  font-size: 17px;
+}
+#logError:empty {
+  display: none;
+}
+#motion30 > .note30 {
+  display: grid;
+  text-align: left;
+  gap: 6px;
+  justify-content: start;
+  white-space: normal;
+  padding: 12px;
+}
+#motion30 > .note30 b {
+  color: #ffca93;
+}
+#motion30 > .note30 span {
+  font-weight: 500;
+  font-size: 14px;
+}
+#motion30 #level30 {
+  font-size: 13px;
+}
+#session30,
+#round30,
+#build30,
+#training30,
+#motion30 {
+  grid-template-columns: minmax(0, 1fr);
+}
+#session30 .twoCoach > label,
+#build30 label {
+  min-width: 0;
+}
+#motion30 .rail30 span {
+  color: #9edaca;
+}
+#session30 #elapsed30 {
+  font-size: clamp(16px, 4.5vw, 21px);
+}
+#session30 > .between {
+  gap: 4px;
+}
+@media (max-width: 365px) {
+  #session30 .between button {
+    font-size: 12px;
+    padding-inline: 6px;
+  }
+  .body30 {
+    padding: 8px;
+    gap: 6px;
+  }
+  #workout30 {
+    padding: 11px;
+  }
+  .summary30 b {
+    font-size: 13px;
+  }
+}

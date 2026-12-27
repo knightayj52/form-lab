@@ -41,6 +41,7 @@
 <div id="resume" hidden><button class="wide" id="back" data-i="play">진행 중인 분석 열기</button></div>
 </div>
 <div class="overview">
+<button id="workout30"><i data-i="play"></i><span><b id="sessionTitle">오늘 운동 시작</b><small id="sessionHint">기록으로 추천받기 · 직접 구성</small></span><i data-i="arrow"></i></button>
 <section id="todayCard">
 <button id="openPlan" aria-label="나의 운동 계획"><i id="planRing" data-i="calendar"></i><span><b id="todayHeading">나의 운동 계획</b><small id="todayDetail">목표에 맞는 7일 루틴 만들기</small></span><strong id="planAction">시작하기</strong><i data-i="arrow"></i></button>
 <button class="wide" id="todayLive" data-i="scan" hidden>이 운동으로 코치 시작</button></section>
@@ -49,7 +50,7 @@
 <section class="recent"><div class="between"><h2>최근 분석</h2><button class="plain" id="seeAll">전체 보기</button></div>
 <div id="recentList"></div></section></div></div>
 <section class="try"><div class="between"><h2>동작별 체험</h2><button id="allTypes" class="plain">모두 보기</button></div>
-<div class="sampleStrip" id="samples"></div></section>
+<div class="sampleStrip" id="samples"></div><div class="twoCoach shortcuts"><button id="switchDemo">좌우 교대 예시</button><button id="holdDemo">정지 구간 예시</button></div></section>
 <button id="homeGuide" class="lineAction"><i data-i="frame"></i><span>잘 찍는 법</span><small>촬영 가이드</small><i data-i="arrow"></i></button>
 </main>
 <main class="wrap sub" id="newSet" hidden>
@@ -60,6 +61,7 @@
 <label class="sport" id="presetBox" hidden>운동 선택<select id="sport" aria-label="운동 선택"></select></label>
 <div id="customSetup"><label class="sport">움직임 <select id="homePattern" aria-label="움직임 유형 선택"></select></label>
 <input type="text" id="homeName" aria-label="운동 이름" placeholder="운동 이름 입력 (선택)" maxlength="40"></div>
+<details id="templates30"><summary>내 분석 기준</summary><div id="saved30"></div><button id="rememberHome">현재 설정 저장</button></details>
 <small id="hint"></small>
 <div class="capture"><button class="cta" id="shoot2" data-i="camera">촬영하기</button><button id="upload" disabled data-i="gallery">영상 선택</button></div><button class="wide" id="demo" disabled data-i="demo"><span id="demoText">스쿼트 예시</span></button>
 <small class="privacy" data-i="lock">영상 분석은 이 기기에서 진행됩니다.</small></section>
@@ -74,6 +76,7 @@
 <main class="wrap sub" id="growth" hidden>
 <div class="pageTitle"><div class="kicker">PROGRESS</div><h1>나의 성장</h1></div>
 <section class="box"><div class="between"><h2>전체 운동 · 최근 7일</h2><small id="period"></small></div><div id="totals"></div><div id="days"></div></section>
+<section class="box" id="training30"></section>
 <section class="box" id="loadReport" hidden></section>
 <section class="box"><div class="between"><h2>운동 성장 리포트</h2><button id="tryReport">예시 보기</button></div>
 <p id="exampleNotice" hidden>예시 리포트 · 모의 세트 3개입니다. 내 기록에는 저장되지 않습니다.</p>
@@ -108,7 +111,8 @@
 </section>
 <section class="box"><h2>앱 관리</h2>
 <button id="install" class="lineAction"><i data-i="home"></i><span>홈 화면에 설치</span><i data-i="arrow"></i></button>
-<button id="preferences" class="lineAction"><i data-i="settings"></i><span>설정 및 도움말</span><small>v0.25.0</small><i data-i="arrow"></i></button>
+<button id="vault30" class="lineAction"><i data-i="save"></i><span>전체 백업 · 복원 · CSV</span><i data-i="arrow"></i></button>
+<button id="preferences" class="lineAction"><i data-i="settings"></i><span>설정 및 도움말</span><small>v0.30.0</small><i data-i="arrow"></i></button>
 <details><summary>개인정보와 기록 관리</summary><p>로그인 후 이 브라우저에 계정별로 저장합니다. 새로 열면 다시 로그인하세요. 로그아웃해도 기기와 Drive의 기록은 삭제되지 않습니다. 기록을 지우려면 운동 기록 → 영상 기록에서 기기 사본을 삭제하고 Drive 설정의 앱 관리에서 숨겨진 앱 데이터를 별도로 삭제하세요. 직접 저장한 영상은 내 드라이브에서 관리하세요.</p><a class="green" href="https://myaccount.google.com/connections" target="_blank" rel="noopener">Google 계정에서 권한 관리 ↗</a></details>
 </section>
 </main>
@@ -124,6 +128,7 @@
 <label id="signalBox">반복 기준 <select id="signal"></select></label>
 <label id="dirBox">시작 후 <select id="direction"><option value="0">자동</option><option value="1">증가 ↓</option><option value="-1">감소 ↑</option></select></label>
 <label id="autoBox"><input id="autoSide" type="checkbox" checked>좌우 자동 선택</label></div>
+<button id="remember30" class="wide">수정한 분석 기준 저장</button>
 <small id="configHelp"></small><div id="suggestions" hidden></div></details>
 <div class="tabs" id="jumps"><button data-jump="player">영상</button><button data-jump="insight">맞춤 코치</button><button data-jump="feedback">피드백</button><button data-jump="repBox">반복</button><button data-jump="plotBox">그래프</button><button id="compareNav" data-i="compare">비교</button></div>
 <div class="layout">
@@ -136,13 +141,15 @@
 <div class="row"><button class="icon" id="prev" data-i="prev" aria-label="이전 프레임"></button><button class="icon cta" id="play" data-i="play" aria-label="재생"></button><button class="icon" id="next" data-i="next" aria-label="다음 프레임"></button>
 <output id="clock"></output><select id="rate" aria-label="재생 속도"><option value="0.1">0.1×</option><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option selected value="1">1×</option><option value="2">2×</option></select><button id="loop" class="icon" data-i="loop" aria-label="구간 반복"></button><button class="icon" id="full" data-i="full" aria-label="전체 화면"></button></div></div></section>
 <section id="insight" class="box" hidden></section>
+<section class="box" id="motion30" hidden></section>
 <section id="scenePanel" hidden>
 <div class="title"><h3>코칭 장면</h3><label><input type="checkbox" id="coaching" checked> 궤적과 교정 표시</label></div>
 <div id="sceneLinks" class="sceneLinks"></div>
 <div id="cueText"></div>
 </section>
 <button class="wide" id="stopGhost" hidden>기준 동작 겹치기 종료</button><div class="angles" id="angles"></div>
-<div id="filmTools" hidden><label>저장 방식 <select id="filmStyle"><option value="coach">자동 코칭 영상</option><option value="basic">기본 분석 영상</option><option value="vertical">세로 코칭 · 9:16</option></select></label>
+<div id="filmTools" hidden><label>저장 방식 <select id="filmStyle"><option value="coach">자동 코칭 영상</option><option value="pt">PT 코칭 · 부분 확대와 감속</option><option value="highlight">핵심 장면만 · 0.5배속</option><option value="basic">기본 분석 영상</option><option value="vertical">세로 코칭 · 9:16</option></select></label>
+<label class="toggle">앞선 반복 잔상<input type="checkbox" id="echo30"></label><small>이전·현재 비교와 성장 기록 영상은 아래 ‘이전 영상과 비교’에서 만들 수 있습니다.</small>
 <small id="filmHint"></small></div>
 <button class="wide" id="movie" data-i="save" hidden>분석 영상 저장</button><button id="cloudOriginal" class="wide" data-i="cloud" hidden>원본 영상 Drive에 저장</button><section id="setup" class="box"><div class="title"><h3>분석 구간</h3><small id="accuracy"></small></div>
 <div class="row" id="range"><label>시작 <input type="number" min="0" step=".01" id="lo"> 초</label><button id="setLo">현재로</button><label>끝 <input type="number" min="0" step=".01" id="hi"> 초</label><button id="setHi">현재로</button></div>

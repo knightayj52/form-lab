@@ -114,6 +114,10 @@ export const selectConditions = data =>
         '</select></label>'
     )
     .join('')
+export function sessionFields(x) {
+  if (!x?.workout) return {}
+  return { workout: x.workout, slot: x.slot, kind: x.kind, region: x.region }
+}
 export function createJournal({ open, modal, records, changed, history, notify, share }) {
   let key,
     content,
@@ -121,7 +125,8 @@ export function createJournal({ open, modal, records, changed, history, notify, 
     date,
     selectedTitle = '',
     routineId,
-    alarm
+    alarm,
+    announced = 0
   const $ = id => document.getElementById(id)
   function save(next) {
     try {
@@ -146,6 +151,15 @@ export function createJournal({ open, modal, records, changed, history, notify, 
   function tick() {
     clearTimeout(alarm)
     const sec = remaining(content.until)
+    if (content.until && !sec && announced !== content.until) {
+      announced = content.until
+      if (Date.now() - content.until < 4000) {
+        notify('휴식이 끝났습니다.')
+        try {
+          navigator.vibrate?.([140, 80, 140])
+        } catch {}
+      }
+    }
     $('restDock').hidden = !content.until
     $('restClock').textContent = sec ? clock(sec) : '휴식 끝'
     if ($('endRest')) $('endRest').hidden = !content.until
@@ -153,6 +167,7 @@ export function createJournal({ open, modal, records, changed, history, notify, 
     if (sec) alarm = setTimeout(tick, 350)
   }
   function switchSpace(scope) {
+    announced = 0
     key = scope + '-training-v1'
     selectedTitle = ''
     routineId = null
@@ -163,7 +178,17 @@ export function createJournal({ open, modal, records, changed, history, notify, 
       const data = raw && JSON.parse(raw)
       if (data && Array.isArray(data.sets) && Array.isArray(data.routines)) {
         content = {
-          sets: data.sets.map(s => ({ ...normalizeSet(s), ...liveNote(s.live), id: s.id, video: s.video })),
+          active: data.active || null,
+          workouts: data.workouts || [],
+          templates: data.templates || [],
+          goal: data.goal || null,
+          sets: data.sets.map(s => ({
+            ...normalizeSet(s),
+            ...sessionFields(s),
+            ...liveNote(s.live),
+            id: s.id,
+            video: s.video
+          })),
           routines: data.routines,
           plan: data.plan ?? null,
           previousPlan: data.previousPlan ?? null,
@@ -218,7 +243,7 @@ export function createJournal({ open, modal, records, changed, history, notify, 
       esc(s.title) +
       '</b><small>' +
       [
-        s.video ? '영상' : '직접 기록',
+        s.video ? '영상' : esc(s.kind || '직접 기록'),
         s.arm,
         s.rpe != null ? 'RPE ' + s.rpe : '',
         s.rir != null ? 'RIR ' + s.rir : '',
@@ -508,6 +533,7 @@ export function createJournal({ open, modal, records, changed, history, notify, 
         const item = normalizeSet(Object.fromEntries(new FormData(f)))
         const entry = {
           ...item,
+          ...sessionFields(existing),
           ...liveNote(existing?.live || input.live),
           id: existing?.id || crypto.randomUUID(),
           video: input.video || null
@@ -526,6 +552,9 @@ export function createJournal({ open, modal, records, changed, history, notify, 
     }
   }
   return {
+    isCurrent: () => localStorage.getItem(key) === raw,
+    data: () => content,
+    patch: changes => save({ ...content, ...changes }),
     switchSpace,
     show,
     form,
