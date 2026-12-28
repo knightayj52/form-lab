@@ -172,6 +172,26 @@
 </aside></div>
 <details class="box"><summary>측정 기준과 단축키</summary><p id="explain"></p></details>
 <p class="note" id="warning"></p></main>
+<dialog id="intro" aria-labelledby="introTitle">
+  <div class="introBar">
+    <h2 id="introTitle" tabindex="-1" autofocus><img src="mark.svg" width="26" height="26" alt="">첫 운동 분석 가이드 <small>54초</small></h2>
+    <button type="button" id="introSkip">건너뛰기</button>
+  </div>
+  <div id="introStage">
+    <video id="introFilm" controls muted playsinline preload="none" aria-label="FORM LAB 사용법 · 화면 자막과 배경음악"></video>
+    <div id="introOverlay" hidden>
+      <img id="introMark" src="mark.svg" width="50" height="50" alt="">
+      <strong id="introMessage" role="status"></strong>
+      <span id="introExample">영상 없이 스쿼트 예시 4회를 분석해 보세요.</span>
+      <div id="introActions"><button type="button" id="introPlay">영상 재생</button></div>
+    </div>
+  </div>
+  <div class="introBar" id="introFooter">
+    <label><input type="checkbox" id="introHide"> 다시 보지 않기</label>
+    <button type="button" class="cta" data-i="demo" id="introCoach">코칭 체험 시작</button>
+  </div>
+  <small id="introNotice" role="status" hidden>브라우저가 설정 저장을 허용하지 않아요.</small>
+</dialog>
 <dialog id="modal"><div class="title"><h2 id="modalTitle"></h2><button id="close" class="icon" aria-label="닫기" data-i="close"></button></div><div id="body"></div></dialog>
 <dialog id="progress"><h3 id="status">분석 준비 중</h3><progress value="0" max="1" id="bar"></progress><button id="cancel">취소</button></dialog>
 <div role="status" hidden id="toast"></div>

@@ -836,6 +836,7 @@ test('service worker precaches every module, expires only previous app caches an
       'form-lab-shell-0200a',
       'form-lab-shell-0250a',
       'form-lab-shell-0300a',
+      'form-lab-shell-0310a',
       'other-app'
     ],
     delete: k => deleted.push(k)
@@ -865,7 +866,8 @@ test('service worker precaches every module, expires only previous app caches an
     'form-lab-shell-0160a',
     'form-lab-shell-0180a',
     'form-lab-shell-0200a',
-    'form-lab-shell-0250a'
+    'form-lab-shell-0250a',
+    'form-lab-shell-0300a'
   ])
   assert.ok(!urls.some(x => /\.mp4|\.json/.test(x)))
   for (const request of [
@@ -2728,4 +2730,87 @@ test('오늘 계획으로 운동을 열 때 이미 기록한 세트는 한 번�
 test('같은 운동명도 사용한 기구와 팔에 따라 개인 최고 기록을 분리한다', () => {
   const sets = [set24, { ...set24, arm: '왼팔' }, { ...set24, equipment: '덤벨' }]
   assert.equal(overview(sets, [], date20).records.length, 3)
+})
+
+import { guideSource, introHistory } from '../intro.js'
+function introStorage() {
+  const values = new Map()
+  return {
+    getItem: k => values.get(k) ?? null,
+    setItem: (k, v) => values.set(k, v),
+    removeItem: k => values.delete(k)
+  }
+}
+function newVisit(localStorage = introStorage()) {
+  return introHistory({ localStorage, sessionStorage: introStorage() })
+}
+test('홈 첫 방문에만 안내하고 바로가기와 진행 중 운동을 가리지 않는다', () => {
+  const h = newVisit()
+  assert.ok(h.auto('', null))
+  for (const hash of [
+    '#coach',
+    '#alternate',
+    '#hold',
+    '#live',
+    '#growth',
+    '#workout',
+    '#backup',
+    '#analyze',
+    '#journal',
+    '#plan',
+    '#account',
+    '#machine'
+  ])
+    assert.equal(h.auto(hash, null), false)
+  assert.equal(h.auto('', { running: false }), false)
+})
+test('건너뛰기는 현재 탭에만 적용한다', () => {
+  const localStorage = introStorage(),
+    host = { localStorage, sessionStorage: introStorage() }
+  introHistory(host).skip()
+  assert.equal(introHistory(host).auto(''), false)
+  assert.ok(newVisit(localStorage).auto(''))
+})
+test('다시 보지 않기는 새 탭에도 유지하며 해제할 수 있다', () => {
+  const local = introStorage()
+  assert.ok(newVisit(local).hide(true))
+  const h = newVisit(local)
+  assert.ok(h.hidden())
+  assert.equal(h.auto(''), false)
+  h.complete()
+  assert.ok(h.hidden())
+  assert.ok(h.hide(false))
+  assert.ok(newVisit(local).auto(''))
+})
+test('처음 끝까지 본 뒤에는 새 방문에 자동 재생하지 않는다', () => {
+  const local = introStorage()
+  newVisit(local).complete()
+  const h = newVisit(local)
+  assert.equal(h.auto(''), false)
+  assert.equal(h.hidden(), false)
+})
+test('저장 공간 접근이 거절되어도 소개 영상과 건너뛰기를 쓸 수 있다', () => {
+  const h = introHistory({
+    get localStorage() {
+      throw new Error('denied')
+    },
+    sessionStorage: introStorage()
+  })
+  assert.ok(h.auto(''))
+  assert.equal(h.hide(true), false)
+  h.complete()
+  assert.equal(h.auto(''), false)
+  assert.doesNotThrow(() => introHistory({}).skip())
+})
+test('두 화면 비율에 맞는 포스터와 웹 재생용 MP4가 있다', () => {
+  for (const portrait of [true, false]) {
+    const src = guideSource(portrait)
+    assert.equal(src, portrait ? './guide/Mobile' : './guide/PC')
+    const movie = readFileSync(new URL('../' + src + '.mp4', import.meta.url))
+    assert.ok(movie.length > 100000 && movie.length < 5 * 1024 * 1024)
+    assert.equal(movie.toString('ascii', 4, 8), 'ftyp')
+    assert.ok(movie.indexOf('moov') > 0 && movie.indexOf('moov') < movie.indexOf('mdat'))
+    const poster = readFileSync(new URL('../' + src + '.webp', import.meta.url))
+    assert.equal(poster.toString('ascii', 8, 12), 'WEBP')
+  }
 })

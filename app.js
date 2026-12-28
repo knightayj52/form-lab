@@ -1,4 +1,5 @@
 // © 2026 영쌤클래스 · 교육용으로 제작 · 무단 복제·재배포 금지
+import { setupIntro } from './intro.js'
 import { analyzeMotion, motionHtml, formNumbers } from './dynamics.js'
 import { workoutUI } from './workout.js'
 import { dashboard30 } from './training.js'
@@ -89,14 +90,17 @@ click('guide', help)
 click('settings', () => {
   open(
     '설정 및 도움말',
-    '<h3>프레임 간격 설정</h3><p>표시 시간표가 없는 영상에서만 근사 탐색에 사용합니다.</p><label>추정 FPS <input type="number" min="1" max="240" id="fps" value="' +
+    '<button id="introReplay" class="wide">' +
+      icon('demo') +
+      '소개 영상 다시 보기 · 54초</button><h3>프레임 간격 설정</h3><p>표시 시간표가 없는 영상에서만 근사 탐색에 사용합니다.</p><label>추정 FPS <input type="number" min="1" max="240" id="fps" value="' +
       fps +
       '"></label><p>' +
       $('explain').textContent +
       '</p><p>' +
       note +
-      '</p><small>FORM LAB v0.30.0 · 분석은 이 기기에서 진행됩니다. 마이에서 Google Drive 백업을 선택할 수 있습니다.<br>© 2026 영쌤클래스 · 교육용으로 제작 · 무단 복제·재배포 금지</small>'
+      '</p><small>FORM LAB v0.31.0 · 분석은 이 기기에서 진행됩니다. 마이에서 Google Drive 백업을 선택할 수 있습니다.<br>© 2026 영쌤클래스 · 교육용으로 제작 · 무단 복제·재배포 금지</small>'
   )
+  click('introReplay', replayIntro)
   $('fps').onchange = e => {
     fps = clamp(+e.target.value || 25, 1, 240)
     e.target.value = fps
@@ -2556,3 +2560,12 @@ if (location.hash === '#analyze') view('newSet')
 if (location.hash === '#journal') openJournal()
 if (location.hash === '#growth') view('growth')
 if (location.hash === '#account') view('account')
+
+const replayIntro = setupIntro({
+  active: journal.data().active,
+  start: () => {
+    if (sourceFile && !state?.frames.length && !confirm('선택한 영상을 닫고 예시를 볼까요?')) return
+    if (modal.open) modal.close()
+    demo('squat')
+  }
+})

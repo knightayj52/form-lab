@@ -3454,3 +3454,158 @@ nav button,
     font-size: 13px;
   }
 }
+
+/* 첫 운동 분석 가이드 */
+body:has(#intro[open]) {
+  overflow: hidden;
+}
+#intro {
+  --room: calc(100dvh - 158px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  width: min(1060px, 94vw, max(420px, var(--room) * 16 / 9));
+  max-width: 96vw;
+  max-height: calc(100dvh - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  background: #101315;
+  padding: 0;
+  border: 1px solid #333c3b;
+  border-radius: 20px;
+  overscroll-behavior: contain;
+  box-shadow: 0 22px 90px #0009;
+}
+#intro.portrait {
+  width: min(560px, 96vw, max(312px, var(--room) * 9 / 16));
+}
+#intro::backdrop {
+  background: #040709ed;
+}
+.introBar,
+#introTitle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.introBar {
+  padding: 10px 16px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+#introTitle {
+  font-size: 17px;
+  letter-spacing: -0.04em;
+}
+#introTitle small,
+#introSkip,
+.introBar label {
+  color: #ccd2d4;
+  font-size: 14px;
+  font-weight: 500;
+}
+#introSkip {
+  background: transparent;
+  border-color: transparent;
+  padding: 6px 8px;
+}
+#introSkip:hover {
+  background: var(--line);
+}
+.introBar label {
+  min-height: 44px;
+  cursor: pointer;
+  gap: 7px;
+}
+#introHide {
+  accent-color: var(--lime);
+  width: 19px;
+  height: 19px;
+  margin: 0;
+}
+#introCoach {
+  border-radius: 12px;
+  font-size: 15px;
+}
+#introStage {
+  position: relative;
+  background: #070a0b;
+}
+#introFilm {
+  width: 100%;
+  display: block;
+  aspect-ratio: 16/9;
+  max-height: max(135px, var(--room));
+  object-fit: contain;
+}
+.portrait #introFilm {
+  aspect-ratio: 9/16;
+}
+#introActions {
+  display: flex;
+  gap: 10px;
+}
+#introStage:not([data-mode='done']) :is(#introMark, #introExample) {
+  display: none;
+}
+#introExample {
+  color: #c2ccca;
+  font-size: 14px;
+  margin-bottom: 6px;
+}
+#introStage[data-mode='done'] #introOverlay {
+  background: radial-gradient(ellipse at 50% 24%, #1e3528, #080c0f 78%);
+}
+#introStage[data-mode='done'] #introMessage {
+  font-size: clamp(21px, 3vw, 32px);
+}
+@media (max-height: 440px) {
+  #introStage[data-mode='done'] :is(#introMark, #introExample) {
+    display: none;
+  }
+}
+#introOverlay {
+  position: absolute;
+  inset: 0;
+  background: #070a0bd9;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 14px;
+  padding: 12px;
+  text-align: center;
+}
+#introStage[data-mode='blocked'] #introOverlay {
+  background: #070a0b50;
+}
+#introMessage:not(:empty) {
+  font-size: clamp(17px, 2.3vw, 26px);
+  max-width: 26em;
+}
+#introNotice {
+  color: #ffbe89;
+  padding: 0 16px 12px;
+}
+#introReplay {
+  color: var(--lime);
+  margin: 12px 0 22px;
+}
+@media (max-width: 420px), (max-height: 540px) {
+  #intro {
+    --room: calc(100dvh - 132px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  }
+  .introBar {
+    padding: 6px 10px;
+    gap: 4px;
+  }
+  #introTitle {
+    font-size: 15px;
+    gap: 6px;
+  }
+  #introTitle small,
+  #introSkip,
+  .introBar label {
+    font-size: 13px;
+  }
+  #introCoach {
+    font-size: 14px;
+    padding: 6px 10px;
+    gap: 5px;
+  }
+}
