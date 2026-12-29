@@ -16,6 +16,21 @@ const put = (id, text) => ($(id).textContent = text)
 const click = (id, fn) => ($(id).onclick = fn)
 const message = s => put('cloudMessage', s)
 const fresh = a => a?.until > Date.now()
+// 자동 올리기 선택과 로그인 이력만 기기에 남긴다. 토큰은 저장하지 않는다.
+const prefs = { data: 'form-lab.auto-data', video: 'form-lab.auto-video', signed: 'form-lab.signed' }
+function pref(key, fallback) {
+  try {
+    const value = localStorage.getItem(key)
+    return value == null ? fallback : value === '1'
+  } catch {
+    return fallback
+  }
+}
+function remember(key, on) {
+  try {
+    localStorage.setItem(key, on ? '1' : '0')
+  } catch {}
+}
 let script
 function sdk() {
   if (window.google?.accounts?.oauth2) return Promise.resolve()
@@ -53,12 +68,14 @@ export function setupAccount({ switchTo, flush, canSwitch, reload, activeKey, to
   }
   put('origin', location.origin)
   $('clientId').value = id
+  $('autoCloud').checked = pref(prefs.data, true)
+  $('autoVideo').checked = pref(prefs.video, true)
   function paint() {
     const signed = !!auth,
       lock = connecting || !!job
     put('profileName', auth?.name || '게스트')
-    put('profileMail', auth?.email || '이 기기에만 기록을 저장합니다.')
-    put('accountBadge', signed ? '내 계정' : '로그인')
+    put('profileMail', auth?.email || '분석 기록과 영상을 이 기기에 저장합니다.')
+    put('accountBadge', signed ? '내 계정' : pref(prefs.signed, false) ? '다시 연결' : '로그인')
     $('signOut').hidden = $('copyGuest').hidden = !signed
     $('signIn').hidden = signed && fresh(auth)
     $('clientSettings').hidden = signed || !!GOOGLE_CLIENT_ID
@@ -82,7 +99,7 @@ export function setupAccount({ switchTo, flush, canSwitch, reload, activeKey, to
           ? 'Google 계정을 확인하고 있습니다.'
           : signed
             ? '다시 열면 로그인이 필요합니다. 게스트 기록은 별도로 보관합니다.'
-            : 'Google 계정별로 기록이 구분됩니다. Drive는 로그인 후 선택해 연결하세요.'
+            : '로그인하면 분석 기록과 분석 영상을 내 Google Drive에 자동으로 올립니다.'
     )
     put(
       'driveState',
@@ -99,8 +116,8 @@ export function setupAccount({ switchTo, flush, canSwitch, reload, activeKey, to
                 : '연결 전'
     )
     $('dataControls').hidden = !granted(DATA)
-    $('connectData').hidden = granted(DATA)
-    $('connectVideo').hidden = granted(VIDEO)
+    $('connectData').hidden = !signed || granted(DATA)
+    $('connectVideo').hidden = !signed || granted(VIDEO)
     $('stopCloud').hidden = !job
     for (const el of [
       'applyClient',
@@ -112,7 +129,8 @@ export function setupAccount({ switchTo, flush, canSwitch, reload, activeKey, to
       'connectVideo',
       'pushCloud',
       'pullCloud',
-      'autoCloud'
+      'autoCloud',
+      'autoVideo'
     ])
       $(el).disabled = lock || loading || (!signed && ['connectData', 'connectVideo'].includes(el))
   }
@@ -164,8 +182,13 @@ export function setupAccount({ switchTo, flush, canSwitch, reload, activeKey, to
     if (connecting || job || (!auth && !canSwitch())) return
     connecting = true
     paint()
+    // 첫 로그인에서 기록·영상 권한을 함께 요청해 한 번의 동의로 자동 올리기를 준비한다.
+    const first = !auth
+    let follow = false
     try {
-      const permissions = [...new Set([...(auth?.permissions || []), ...(extra ? [extra] : [])])]
+      const permissions = [
+        ...new Set([...(auth?.permissions || []), ...(extra ? [extra] : first ? [DATA, VIDEO] : [])])
+      ]
       const next = await access(id, permissions, auth?.sub, window.google.accounts.oauth2)
       if (!auth) {
         const db = storageFor(next.sub)
@@ -189,14 +212,22 @@ export function setupAccount({ switchTo, flush, canSwitch, reload, activeKey, to
           ? '기록 연결 완료 · 기록 복원으로 이전 분석을 가져오세요.'
           : extra === VIDEO
             ? '영상 연결 완료 · 분석 화면에서 저장할 영상을 선택하세요.'
-            : 'Google 계정이 연결됐습니다.'
+            : first
+              ? 'Google 계정이 연결됐습니다. 분석 기록과 분석 영상을 Drive에 자동으로 올립니다.'
+              : 'Google 계정이 연결됐습니다.'
       )
+      remember(prefs.signed, true)
+      follow = first
       if (enabled() && pending.size) schedule()
     } catch (e) {
       say(e.message || 'Google 설정을 확인하세요.')
     } finally {
       connecting = false
       paint()
+    }
+    if (follow) {
+      await copyGuest(true)
+      if (enabled()) await backup(true, true)
     }
   }
   click('signIn', () => authorize())
@@ -213,7 +244,7 @@ export function setupAccount({ switchTo, flush, canSwitch, reload, activeKey, to
       pending.clear()
       auth = null
       store = guest
-      $('autoCloud').checked = false
+      remember(prefs.signed, false)
       message('')
       toast('로그아웃했습니다. 게스트 기록으로 돌아갑니다.')
     } finally {
@@ -254,7 +285,8 @@ export function setupAccount({ switchTo, flush, canSwitch, reload, activeKey, to
       paint()
     }
   }
-  async function backup(all) {
+  // quiet: 자동으로 실행할 때 올릴 기록이 없으면 안내를 띄우지 않는다.
+  async function backup(all, quiet = !all) {
     return run('Drive 기록 확인 중…', async (api, signal) => {
       const index = await api.latest()
       const records = await store.listSessions()
@@ -273,6 +305,7 @@ export function setupAccount({ switchTo, flush, canSwitch, reload, activeKey, to
         }
         if (pending.get(s.key) === s.saved) pending.delete(s.key)
       }
+      if (quiet) return count ? '분석 기록 ' + count + '건을 Drive에 자동 백업했습니다.' : ''
       return '기록 ' + count + '건 백업 · Drive의 같거나 더 최근 기록은 유지했습니다.'
     })
   }
@@ -285,12 +318,21 @@ export function setupAccount({ switchTo, flush, canSwitch, reload, activeKey, to
     }, 4000)
   }
   $('autoCloud').onchange = () => {
+    remember(prefs.data, $('autoCloud').checked)
     if (!enabled()) {
       pending.clear()
       clearTimeout(autoTimer)
-      return message('자동 백업을 껐습니다.')
+      return message('분석 기록 자동 백업을 껐습니다.')
     }
-    message('이번 로그인 동안 지금부터 변경한 기록을 백업합니다. 기존 기록은 기록 백업을 누르세요.')
+    backup(true, true)
+  }
+  $('autoVideo').onchange = () => {
+    remember(prefs.video, $('autoVideo').checked)
+    message(
+      $('autoVideo').checked
+        ? '새로 만든 분석 영상을 Drive에 자동으로 올립니다.'
+        : '분석 영상은 버튼을 눌러 올립니다.'
+    )
   }
   click('pushCloud', () => {
     if (confirm('이 계정의 운동명, 파일명, 좌표와 피드백을 Drive에 백업할까요? 영상은 제외됩니다.'))
@@ -336,19 +378,21 @@ export function setupAccount({ switchTo, flush, canSwitch, reload, activeKey, to
       return count + '건 복원 완료' + (skipped ? ' · 현재 영상은 앱을 다시 연 뒤 복원하세요.' : '')
     })
   )
-  click('copyGuest', () =>
-    run('게스트 기록 확인 중…', async (_, signal) => {
+  // quiet: 로그인 직후 자동 확인. 복사할 기록이 없으면 아무 안내도 띄우지 않는다.
+  const copyGuest = quiet =>
+    run('로그인 전 기록 확인 중…', async (_, signal) => {
       const records = await guest.listSessions()
       const keys = new Set((await store.listSessions()).map(x => x.key))
       const list = records.filter(s => !keys.has(s.key) && s.key !== activeKey())
-      if (!list.length) return '복사할 새 게스트 기록이 없습니다.'
+      if (!list.length) return quiet ? '' : '복사할 새 게스트 기록이 없습니다.'
       if (
         !confirm(
-          '이 기기의 게스트 기록 ' +
+          '로그인 전에 이 기기에 저장한 분석 기록 ' +
             list.length +
             '건을 ' +
             auth.email +
-            ' 계정의 기기 저장 공간에 복사할까요? Drive 전송은 별도입니다.'
+            ' 계정으로 가져올까요?' +
+            (enabled() ? ' 가져온 기록은 Drive에도 백업합니다.' : '')
         )
       )
         return ''
@@ -361,17 +405,21 @@ export function setupAccount({ switchTo, flush, canSwitch, reload, activeKey, to
       }
       return list.length + '건 복사 완료 · 원래 게스트 기록도 보존했습니다.'
     })
-  )
-  async function saveVideo(blob, name, label) {
+  click('copyGuest', () => copyGuest(false))
+  // auto: 사용자가 켜 둔 '분석 영상 자동 올리기'로 호출한 경우 파일별 확인을 건너뛴다.
+  async function saveVideo(blob, name, label, auto = false) {
     if (!granted(VIDEO)) {
-      toast('마이에서 로그인한 후 영상 저장을 연결하세요.')
+      toast('설정에서 Google 계정으로 로그인하세요.')
       return false
     }
-    if (job || connecting) {
+    // 방금 바뀐 기록의 자동 백업과 겹치면 잠시 기다린다.
+    for (let i = 0; (job || connecting) && i < 120; i++) await new Promise(ok => setTimeout(ok, 500))
+    if (job || connecting || !granted(VIDEO)) {
       toast('기존 전송이 끝난 뒤 다시 시도하세요.')
       return false
     }
     if (
+      !auto &&
       !confirm(
         label +
           ' 전체를 ' +
@@ -392,6 +440,7 @@ export function setupAccount({ switchTo, flush, canSwitch, reload, activeKey, to
     prepare,
     saveVideo,
     canVideo: () => granted(VIDEO),
+    autoVideo: () => granted(VIDEO) && $('autoVideo').checked,
     refresh: paint,
     changed(s) {
       if (enabled()) {

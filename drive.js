@@ -129,7 +129,7 @@ const fileId = id => {
 export function drive(auth, request = fetch, signal) {
   const call = async (url, permission, options = {}) => {
     if (!auth?.token || !Number.isFinite(auth.until) || auth.until <= Date.now()) throw Error(expired)
-    if (!auth.permissions.includes(permission)) throw Error('마이에서 해당 Drive 기능을 먼저 연결하세요.')
+    if (!auth.permissions.includes(permission)) throw Error('설정에서 해당 Drive 기능을 먼저 연결하세요.')
     const result = await request(url, {
       ...options,
       headers: { ...options.headers, Authorization: 'Bearer ' + auth.token },

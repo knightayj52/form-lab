@@ -98,7 +98,7 @@ click('settings', () => {
       $('explain').textContent +
       '</p><p>' +
       note +
-      '</p><small>FORM LAB v0.31.0 · 분석은 이 기기에서 진행됩니다. 마이에서 Google Drive 백업을 선택할 수 있습니다.<br>© 2026 영쌤클래스 · 교육용으로 제작 · 무단 복제·재배포 금지</small>'
+      '</p><small>FORM LAB v0.32.0 · 분석은 이 기기에서 진행됩니다. 설정에서 로그인하면 Google Drive에 자동으로 백업합니다.<br>© 2026 영쌤클래스 · 교육용으로 제작 · 무단 복제·재배포 금지</small>'
   )
   click('introReplay', replayIntro)
   $('fps').onchange = e => {
@@ -555,7 +555,10 @@ function view(name) {
   for (const id of ['home', 'work', 'newSet', 'growth', 'account']) $(id).hidden = id !== name
   for (const n of ['home', 'work', 'growth', 'account']) {
     const tab = $(n + 'Nav'),
-      current = n === name || (name === 'newSet' && n === 'work')
+      current =
+        n === name ||
+        (name === 'newSet' && n === 'work') ||
+        (n === 'home' && ['work', 'newSet'].includes(name))
     tab.classList.toggle('active', current)
     if (current) tab.setAttribute('aria-current', 'page')
     else tab.removeAttribute('aria-current')
@@ -930,6 +933,12 @@ $('jumps').onclick = e => {
   const id = e.target.closest('[data-jump]')?.dataset.jump
   if (id) $(id).scrollIntoView({ block: 'start' })
 }
+click('moreTools', () => {
+  const on = $('work').classList.toggle('pro')
+  $('moreTools').textContent = on ? '고급 분석 접기' : '고급 분석 보기'
+  $('moreTools').setAttribute('aria-expanded', on)
+  if (on) draw()
+})
 click('homeNav', () => view('home'))
 click('brand', () => view('home'))
 for (const id of ['back', 'resumeSet']) click(id, () => view('work'))
@@ -1862,10 +1871,8 @@ function refresh(save = true) {
   const motionTab = $('jumps').children[1]
   motionTab.dataset.jump = key === 'manual' ? 'motion30' : 'insight'
   motionTab.textContent = key === 'manual' ? '정지 구간' : '맞춤 코치'
-  $('cloudOriginal').hidden = !v || !sourceFile
-  $('cloudOriginal').lastChild.textContent = cloud.canVideo()
-    ? '원본 영상 Drive에 저장'
-    : 'Drive 영상 저장 설정'
+  $('cloudOriginal').hidden = !v || !sourceFile || !cloud.canVideo()
+  $('cloudOriginal').lastChild.textContent = '원본 영상 Drive에 저장'
   $('suggestions').hidden = !suggested.length
   if (suggested.length && state.signal === 'auto') $('config').open = true
   html(
@@ -2182,7 +2189,7 @@ const cloud = setupAccount({
       confirm('계정을 전환하면 현재 분석 화면이 닫힙니다. 저장된 기록은 기존 공간에 남습니다. 계속할까요?')),
   async switchTo(next) {
     if (!(await flush()) || busy || modal.open || $('account').hidden) {
-      toast('분석과 저장을 마친 후 마이에서 다시 시도하세요.')
+      toast('분석과 저장을 마친 후 설정에서 다시 시도하세요.')
       return false
     }
     pause()
@@ -2238,7 +2245,7 @@ const cloud = setupAccount({
 click('cloudOriginal', async () => {
   if (!cloud.canVideo()) {
     view('account')
-    toast('마이에서 영상 저장을 연결하세요. 로그인 시에는 원본을 다시 열어야 합니다.')
+    toast('설정에서 로그인하세요. 로그인 시에는 원본을 다시 열어야 합니다.')
     return
   }
   if (sourceFile) await cloud.saveVideo(sourceFile, sourceFile.name, '원본 영상')
@@ -2285,7 +2292,7 @@ async function record(recent) {
     : (!$('work').hidden && state && sessions.find(s => s.key === keyOf(state.id))) || null
   let filter = chosen ? groupKey(chosen) : null
   open(
-    '운동 기록',
+    '내 영상',
     (saver.failure || saver.removed
       ? '<div class="recovery"><p>' +
         esc(saver.failure || '현재 영상의 자동 저장이 꺼져 있습니다.') +
@@ -2440,7 +2447,8 @@ async function openJournal() {
   await loadSessions()
   if (db === space && !modal.open) journal.show()
 }
-for (const k of ['recordNav', 'openLog']) click(k, openJournal)
+click('openLog', openJournal)
+click('recordNav', () => record())
 click('save', record)
 click('reviewStorage', record)
 $('json').onchange = async e => {
@@ -2501,6 +2509,8 @@ click('movie', async () => {
     const { blob, ext } = await recordVideo(v, state, plan, active, ctl.signal, report)
     const link = URL.createObjectURL(blob)
     dialog.close()
+    const name = 'FORM-LAB-' + (v ? '' : 'DEMO-') + (coaching ? 'COACH-' : '') + state.exercise + '.' + ext
+    const signed = !!v && cloud.canVideo()
     open(
       '분석 영상 준비 완료',
       '<p>' +
@@ -2509,31 +2519,30 @@ click('movie', async () => {
         ext.toUpperCase() +
         ' 영상입니다. ' +
         note +
-        '</p><a class="green" id="downloadMovie">영상 내려받기</a>'
+        '</p><a class="green" id="downloadMovie">' +
+        (signed ? '기기에도 저장' : '기기에 저장') +
+        '</a><p id="movieStatus" role="status"></p>'
     )
-    if (v && cloud.canVideo()) {
+    if (signed) {
       const send = document.createElement('button')
-      send.textContent = '분석 영상 Drive에 저장'
       send.className = 'wide'
-      send.onclick = async () => {
+      const upload = async auto => {
         send.disabled = true
-        send.textContent = 'Drive 전송 확인 중…'
-        const ok = await cloud.saveVideo(blob, '분석-' + Date.now() + '.' + ext, '분석 영상')
-        send.textContent = ok ? 'Drive에 저장 완료' : '분석 영상 Drive에 저장'
+        send.textContent = 'Drive에 올리는 중…'
+        const ok = await cloud.saveVideo(blob, '분석-' + Date.now() + '.' + ext, '분석 영상', auto)
+        if (!send.isConnected) return
+        send.textContent = ok ? 'Drive에 저장 완료' : 'Drive에 다시 올리기'
         send.disabled = ok
-        if (!ok && send.isConnected) put('movieStatus', $('cloudMessage').textContent)
+        put('movieStatus', ok ? '내 Google Drive에 올렸습니다.' : $('cloudMessage').textContent)
       }
-      const msg = document.createElement('p')
-      msg.id = 'movieStatus'
-      $('body').append(send, msg)
+      send.textContent = '분석 영상 Drive에 저장'
+      send.onclick = () => upload(false)
+      $('body').append(send)
+      if (cloud.autoVideo()) upload(true)
     } else if (v)
-      $('body').insertAdjacentHTML(
-        'beforeend',
-        '<p>Drive에도 저장하려면 마이에서 영상 저장을 연결한 뒤 분석 영상을 만드세요.</p>'
-      )
+      put('movieStatus', '설정에서 Google 계정으로 로그인하면 분석 영상이 Drive에 자동으로 올라갑니다.')
     $('downloadMovie').href = link
-    $('downloadMovie').download =
-      'FORM-LAB-' + (v ? '' : 'DEMO-') + (coaching ? 'COACH-' : '') + state.exercise + '.' + ext
+    $('downloadMovie').download = name
     modal.addEventListener('close', () => URL.revokeObjectURL(link), { once: true })
   } catch (e) {
     toast(ctl.signal.aborted ? '영상 저장을 취소했습니다.' : e.message)

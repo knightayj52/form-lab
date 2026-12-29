@@ -4,11 +4,11 @@
 <body>
 <header><div class="wrap"><button class="brand" id="brand"><img src="mark.svg" alt="">FORM<span>LAB</span></button>
 <nav aria-label="주 메뉴">
-<button id="homeNav" class="active" data-i="home" aria-current="page">홈</button>
-<button id="recordNav" data-i="calendar">운동 기록</button>
-<button id="workNav"><i data-i="scan"></i>분석</button>
-<button id="growthNav" data-i="trend">성장</button>
-<button id="accountNav" data-i="person">마이</button>
+<button id="homeNav" class="active" data-i="scan" aria-current="page">분석</button>
+<button id="recordNav" data-i="gallery">내 영상</button>
+<button id="workNav" class="lite-off"><i data-i="scan"></i>분석</button>
+<button id="growthNav" class="lite-off" data-i="trend">성장</button>
+<button id="accountNav" data-i="settings">설정</button>
 </nav>
 <div class="row headTools"><button id="accountQuick" data-i="person"><span id="accountBadge">로그인</span></button>
 <button class="icon" id="settings" aria-label="설정 및 도움말" data-i="settings"></button></div></div></header>
@@ -30,38 +30,38 @@
 
 <div class="coverCopy"><div class="kicker"><i></i> FORM CHECK</div>
 <h1>운동 자세<br><em>분석</em></h1>
-<button id="quickDemo" data-i="demo">코칭 체험</button></div>
+<button id="quickDemo" data-i="demo">예시로 체험</button></div>
 </section>
 <div class="startGrid">
-<button class="cta" id="openLive" data-i="scan">실시간 코치</button>
+<button class="cta" id="shoot" data-i="camera">촬영하기</button>
 <button id="library" data-i="gallery">영상 선택</button>
-<button id="shoot" data-i="camera">촬영하기</button>
-<button id="scanEquipment" data-i="bar">기구 인식</button></div>
-<button class="lineAction" id="customize"><i data-i="tune"></i><span>움직임 유형 · 종목 선택</span><small id="picked">자동</small><i data-i="arrow"></i></button>
+<button id="scanEquipment" class="lite-off" data-i="bar">기구 인식</button></div>
+<button class="lineAction" id="openLive"><i data-i="scan"></i><span>실시간 코치</span><small>카메라로 바로 확인</small><i data-i="arrow"></i></button>
+<button class="lineAction" id="customize"><i data-i="tune"></i><span>운동 선택</span><small id="picked">자동</small><i data-i="arrow"></i></button>
 <div id="resume" hidden><button class="wide" id="back" data-i="play">진행 중인 분석 열기</button></div>
 </div>
 <div class="overview">
-<button id="workout30"><i data-i="play"></i><span><b id="sessionTitle">오늘 운동 시작</b><small id="sessionHint">기록으로 추천받기 · 직접 구성</small></span><i data-i="arrow"></i></button>
-<section id="todayCard">
+<button id="workout30" class="lite-off"><i data-i="play"></i><span><b id="sessionTitle">오늘 운동 시작</b><small id="sessionHint">기록으로 추천받기 · 직접 구성</small></span><i data-i="arrow"></i></button>
+<section id="todayCard" class="lite-off">
 <button id="openPlan" aria-label="나의 운동 계획"><i id="planRing" data-i="calendar"></i><span><b id="todayHeading">나의 운동 계획</b><small id="todayDetail">목표에 맞는 7일 루틴 만들기</small></span><strong id="planAction">시작하기</strong><i data-i="arrow"></i></button>
 <button class="wide" id="todayLive" data-i="scan" hidden>이 운동으로 코치 시작</button></section>
-<section class="weekCard"><div class="between"><h2>이번 주 운동</h2><button class="plain" id="seeStats" data-i="trend">성장 보기</button></div>
+<section class="weekCard lite-off"><div class="between"><h2>이번 주 운동</h2><button class="plain" id="seeStats" data-i="trend">성장 보기</button></div>
 <div id="week"></div><button id="openLog" class="wide" data-i="calendar">운동 일지 · 세트 기록</button></section>
 <section class="recent"><div class="between"><h2>최근 분석</h2><button class="plain" id="seeAll">전체 보기</button></div>
 <div id="recentList"></div></section></div></div>
-<section class="try"><div class="between"><h2>동작별 체험</h2><button id="allTypes" class="plain">모두 보기</button></div>
+<section class="try lite-off"><div class="between"><h2>동작별 체험</h2><button id="allTypes" class="plain">모두 보기</button></div>
 <div class="sampleStrip" id="samples"></div><div class="twoCoach shortcuts"><button id="switchDemo">좌우 교대 예시</button><button id="holdDemo">정지 구간 예시</button></div></section>
 <button id="homeGuide" class="lineAction"><i data-i="frame"></i><span>잘 찍는 법</span><small>촬영 가이드</small><i data-i="arrow"></i></button>
 </main>
 <main class="wrap sub" id="newSet" hidden>
 <div class="pageTitle"><div class="kicker">NEW SESSION</div><h1>새 운동 분석</h1></div>
-<div class="twoCoach shortcuts"><button id="setupMachine" data-i="bar">기구 사진 인식</button><button id="setupLive" data-i="scan">실시간 코치</button></div>
+<div class="twoCoach shortcuts"><button id="setupMachine" class="lite-off" data-i="bar">기구 사진 인식</button><button id="setupLive" data-i="scan">실시간 코치</button></div>
 <section class="box intro" id="drop">
 <div class="switcher" aria-label="분석 방식"><button id="byPattern" aria-pressed="true">움직임 유형</button><button id="bySport" aria-pressed="false">종목 선택</button></div>
 <label class="sport" id="presetBox" hidden>운동 선택<select id="sport" aria-label="운동 선택"></select></label>
 <div id="customSetup"><label class="sport">움직임 <select id="homePattern" aria-label="움직임 유형 선택"></select></label>
 <input type="text" id="homeName" aria-label="운동 이름" placeholder="운동 이름 입력 (선택)" maxlength="40"></div>
-<details id="templates30"><summary>내 분석 기준</summary><div id="saved30"></div><button id="rememberHome">현재 설정 저장</button></details>
+<details id="templates30" class="lite-off"><summary>내 분석 기준</summary><div id="saved30"></div><button id="rememberHome">현재 설정 저장</button></details>
 <small id="hint"></small>
 <div class="capture"><button class="cta" id="shoot2" data-i="camera">촬영하기</button><button id="upload" disabled data-i="gallery">영상 선택</button></div><button class="wide" id="demo" disabled data-i="demo"><span id="demoText">스쿼트 예시</span></button>
 <small class="privacy" data-i="lock">영상 분석은 이 기기에서 진행됩니다.</small></section>
@@ -85,9 +85,9 @@
 <button id="showHistory" class="wide" data-i="calendar">전체 기록 보기</button>
 </main>
 <main class="wrap sub" id="account" hidden>
-<div class="pageTitle"><div class="kicker">MY FORM LAB</div><h1>마이</h1></div>
+<div class="pageTitle"><div class="kicker">SETTINGS</div><h1>설정</h1></div>
 <section class="box profile">
-<div class="row"><i class="avatar" data-i="person"></i><div><h2 id="profileName">게스트</h2><small id="profileMail">이 기기에만 기록을 저장합니다.</small></div></div>
+<div class="row"><i class="avatar" data-i="person"></i><div><h2 id="profileName">게스트</h2><small id="profileMail">분석 기록과 영상을 이 기기에 저장합니다.</small></div></div>
 <button class="wide" id="signIn">Google 계정으로 로그인</button>
 <button class="wide" id="signOut" hidden>로그아웃</button>
 <p id="authHint"></p>
@@ -99,10 +99,11 @@
 <a class="green" href="https://github.com/knightayj52/form-lab/blob/main/GOOGLE_SETUP.md" target="_blank" rel="noopener">Google 설정 안내 열기 ↗</a></details>
 </section>
 <section class="box driveBox"><div class="between"><h2>Google Drive</h2><small id="driveState">연결 전</small></div>
-<p>기록 백업에는 운동명, 원본 파일명, 관절 좌표와 피드백이 포함됩니다. 운동 일지·중량·루틴은 이 기기에만 남습니다. 원본과 분석 영상은 따로 선택할 때만 전송합니다.</p>
+<p>로그인하지 않으면 분석 기록과 영상을 이 기기에 저장합니다. 로그인하면 분석 기록과 새로 만든 분석 영상을 내 Google Drive에 자동으로 올립니다. 원본 영상은 분석 화면에서 직접 선택할 때만 올립니다.</p>
 <button id="connectData" class="wide" data-i="cloud">기록 백업 연결</button>
 <div id="dataControls" hidden>
-<label class="toggle">변경한 기록 자동 백업<input type="checkbox" id="autoCloud"></label>
+<label class="toggle">분석 기록 자동 백업<input type="checkbox" id="autoCloud"></label>
+<label class="toggle">분석 영상 자동 올리기<input type="checkbox" id="autoVideo"></label>
 <div class="capture"><button id="pushCloud">기록 백업</button><button id="pullCloud">기록 복원</button></div>
 <p>앱 전용 공간에 저장됩니다. 기기에서 삭제해도 백업은 남습니다.</p></div>
 <button class="wide" id="connectVideo" data-i="camera">영상 저장 연결</button>
@@ -111,14 +112,39 @@
 </section>
 <section class="box"><h2>앱 관리</h2>
 <button id="install" class="lineAction"><i data-i="home"></i><span>홈 화면에 설치</span><i data-i="arrow"></i></button>
-<button id="vault30" class="lineAction"><i data-i="save"></i><span>전체 백업 · 복원 · CSV</span><i data-i="arrow"></i></button>
-<button id="preferences" class="lineAction"><i data-i="settings"></i><span>설정 및 도움말</span><small>v0.30.0</small><i data-i="arrow"></i></button>
-<details><summary>개인정보와 기록 관리</summary><p>로그인 후 이 브라우저에 계정별로 저장합니다. 새로 열면 다시 로그인하세요. 로그아웃해도 기기와 Drive의 기록은 삭제되지 않습니다. 기록을 지우려면 운동 기록 → 영상 기록에서 기기 사본을 삭제하고 Drive 설정의 앱 관리에서 숨겨진 앱 데이터를 별도로 삭제하세요. 직접 저장한 영상은 내 드라이브에서 관리하세요.</p><a class="green" href="https://myaccount.google.com/connections" target="_blank" rel="noopener">Google 계정에서 권한 관리 ↗</a></details>
+<button id="vault30" class="lineAction"><i data-i="save"></i><span>파일로 백업 · 복원</span><i data-i="arrow"></i></button>
+<button id="preferences" class="lineAction"><i data-i="settings"></i><span>설정 및 도움말</span><small>v0.32.0</small><i data-i="arrow"></i></button>
+<details><summary>개인정보와 기록 관리</summary><p>로그인 후 이 브라우저에 계정별로 저장합니다. 새로 열면 다시 로그인하세요. 로그아웃해도 기기와 Drive의 기록은 삭제되지 않습니다. 기록을 지우려면 내 영상에서 기기 사본을 삭제하고 Drive 설정의 앱 관리에서 숨겨진 앱 데이터를 별도로 삭제하세요. 직접 저장한 영상은 내 드라이브에서 관리하세요.</p><a class="green" href="https://myaccount.google.com/connections" target="_blank" rel="noopener">Google 계정에서 권한 관리 ↗</a></details>
 </section>
 </main>
 <main id="work" class="wrap" hidden>
-<div class="title"><div><h2 id="workTitle"></h2><small id="filename"></small></div><div class="row"><button id="change" data-i="upload">영상 변경</button><button id="save" data-i="save">기록</button></div></div>
+<div class="title"><div><h2 id="workTitle"></h2><small id="filename"></small></div><div class="row"><button id="change" data-i="upload">영상 변경</button><button id="save" data-i="gallery">내 영상</button></div></div>
 <div id="storageAlert" role="status" class="box" hidden><p id="storageText"></p><button id="reviewStorage">기록 관리</button></div>
+<div class="tabs lite-off" id="jumps"><button data-jump="player">영상</button><button data-jump="insight">맞춤 코치</button><button data-jump="feedback">피드백</button><button data-jump="repBox">반복</button><button data-jump="plotBox">그래프</button><button id="compareNav" data-i="compare">비교</button></div>
+<div class="layout">
+<div class="left">
+<section class="player" id="player"><div id="stage">
+<canvas id="view" width="960" height="540" aria-label="운동 영상과 관절 표시"></canvas>
+<span id="phase"></span><div class="float"><button id="overlay">원본</button><button id="zoom" class="icon" data-i="zoom" aria-label="확대"></button></div>
+</div>
+<div class="controls"><div id="bands"></div><input type="range" id="scrub" min="0" max="1" step="any" value="0" aria-label="영상 탐색">
+<div class="row"><button class="icon" id="prev" data-i="prev" aria-label="이전 프레임"></button><button class="icon cta" id="play" data-i="play" aria-label="재생"></button><button class="icon" id="next" data-i="next" aria-label="다음 프레임"></button>
+<output id="clock"></output><select id="rate" aria-label="재생 속도"><option value="0.1">0.1×</option><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option selected value="1">1×</option><option value="2">2×</option></select><button id="loop" class="icon" data-i="loop" aria-label="구간 반복"></button><button class="icon" id="full" data-i="full" aria-label="전체 화면"></button></div></div></section>
+<section id="insight" class="box lite-off" hidden></section>
+<section class="box adv" id="motion30" hidden></section>
+<section id="scenePanel" hidden>
+<div class="title"><h3>코칭 장면</h3><label><input type="checkbox" id="coaching" checked> 궤적과 교정 표시</label></div>
+<div id="sceneLinks" class="sceneLinks"></div>
+<div id="cueText"></div>
+</section>
+<button class="wide" id="stopGhost" hidden>기준 동작 겹치기 종료</button><div class="angles adv" id="angles"></div>
+<div id="filmTools" class="adv" hidden><label>저장 방식 <select id="filmStyle"><option value="coach">자동 코칭 영상</option><option value="pt">PT 코칭 · 부분 확대와 감속</option><option value="highlight">핵심 장면만 · 0.5배속</option><option value="basic">기본 분석 영상</option><option value="vertical">세로 코칭 · 9:16</option></select></label>
+<label class="toggle">앞선 반복 잔상<input type="checkbox" id="echo30"></label><small>이전·현재 비교와 성장 기록 영상은 아래 ‘이전 영상과 비교’에서 만들 수 있습니다.</small>
+<small id="filmHint"></small></div>
+<button class="wide cta" id="movie" data-i="save" hidden>분석 영상 저장</button><button id="cloudOriginal" class="wide" data-i="cloud" hidden>원본 영상 Drive에 저장</button><section id="setup" class="box"><div class="title"><h3>분석 구간</h3><small id="accuracy"></small></div>
+<div class="row" id="range"><label>시작 <input type="number" min="0" step=".01" id="lo"> 초</label><button id="setLo">현재로</button><label>끝 <input type="number" min="0" step=".01" id="hi"> 초</label><button id="setHi">현재로</button></div>
+<p id="anchorText">여러 명이면 시작 장면에서 운동자의 몸통을 눌러 주세요.</p>
+<div class="row"><button id="target" data-i="frame">대상 선택</button><button id="analyze" class="cta" data-i="scan">분석 시작</button></div><small>최대 180초 · 첫 모델 로드 시 인터넷 필요</small></section>
 <details class="box" id="config"><summary>분석 설정 <small id="configSummary"></small></summary>
 <div class="row"><select id="exercise" aria-label="운동 변경"></select>
 <input type="text" id="customName" aria-label="운동 이름" placeholder="운동 이름 입력" maxlength="40" hidden>
@@ -130,47 +156,23 @@
 <label id="autoBox"><input id="autoSide" type="checkbox" checked>좌우 자동 선택</label></div>
 <button id="remember30" class="wide">수정한 분석 기준 저장</button>
 <small id="configHelp"></small><div id="suggestions" hidden></div></details>
-<div class="tabs" id="jumps"><button data-jump="player">영상</button><button data-jump="insight">맞춤 코치</button><button data-jump="feedback">피드백</button><button data-jump="repBox">반복</button><button data-jump="plotBox">그래프</button><button id="compareNav" data-i="compare">비교</button></div>
-<div class="layout">
-<div class="left">
-<section class="player" id="player"><div id="stage">
-<canvas id="view" width="960" height="540" aria-label="운동 영상과 관절 표시"></canvas>
-<span id="phase"></span><div class="float"><button id="overlay">원본</button><button id="zoom" class="icon" data-i="zoom" aria-label="확대"></button></div>
-</div>
-<div class="controls"><div id="bands"></div><input type="range" id="scrub" min="0" max="1" step="any" value="0" aria-label="영상 탐색">
-<div class="row"><button class="icon" id="prev" data-i="prev" aria-label="이전 프레임"></button><button class="icon cta" id="play" data-i="play" aria-label="재생"></button><button class="icon" id="next" data-i="next" aria-label="다음 프레임"></button>
-<output id="clock"></output><select id="rate" aria-label="재생 속도"><option value="0.1">0.1×</option><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option selected value="1">1×</option><option value="2">2×</option></select><button id="loop" class="icon" data-i="loop" aria-label="구간 반복"></button><button class="icon" id="full" data-i="full" aria-label="전체 화면"></button></div></div></section>
-<section id="insight" class="box" hidden></section>
-<section class="box" id="motion30" hidden></section>
-<section id="scenePanel" hidden>
-<div class="title"><h3>코칭 장면</h3><label><input type="checkbox" id="coaching" checked> 궤적과 교정 표시</label></div>
-<div id="sceneLinks" class="sceneLinks"></div>
-<div id="cueText"></div>
-</section>
-<button class="wide" id="stopGhost" hidden>기준 동작 겹치기 종료</button><div class="angles" id="angles"></div>
-<div id="filmTools" hidden><label>저장 방식 <select id="filmStyle"><option value="coach">자동 코칭 영상</option><option value="pt">PT 코칭 · 부분 확대와 감속</option><option value="highlight">핵심 장면만 · 0.5배속</option><option value="basic">기본 분석 영상</option><option value="vertical">세로 코칭 · 9:16</option></select></label>
-<label class="toggle">앞선 반복 잔상<input type="checkbox" id="echo30"></label><small>이전·현재 비교와 성장 기록 영상은 아래 ‘이전 영상과 비교’에서 만들 수 있습니다.</small>
-<small id="filmHint"></small></div>
-<button class="wide" id="movie" data-i="save" hidden>분석 영상 저장</button><button id="cloudOriginal" class="wide" data-i="cloud" hidden>원본 영상 Drive에 저장</button><section id="setup" class="box"><div class="title"><h3>분석 구간</h3><small id="accuracy"></small></div>
-<div class="row" id="range"><label>시작 <input type="number" min="0" step=".01" id="lo"> 초</label><button id="setLo">현재로</button><label>끝 <input type="number" min="0" step=".01" id="hi"> 초</label><button id="setHi">현재로</button></div>
-<p id="anchorText">여러 명이면 시작 장면에서 운동자의 몸통을 눌러 주세요.</p>
-<div class="row"><button id="target" data-i="frame">대상 선택</button><button id="analyze" class="cta" data-i="scan">분석 시작</button></div><small>최대 180초 · 첫 모델 로드 시 인터넷 필요</small></section>
-<section class="box" id="plotBox" hidden><div class="title"><h3>동작 그래프</h3><select id="metric" aria-label="그래프 항목"><option value="pull">하이로우 손목 세로 px</option><option value="elbow">팔꿈치 각도 °</option><option value="shoulder">어깨 각도 °</option><option value="left">왼손목 세로 px</option><option value="right">오른손목 세로 px</option><option value="wristY">손목 세로 px</option><option value="wristX">손목 가로 px</option><option value="chest">어깨 세로 px</option><option value="footY">발목 세로 px</option><option value="footX">발목 가로 px</option><option value="knee">무릎 각도 °</option><option value="hip">고관절 각도 °</option><option value="ankle">발목 각도 °</option><option value="trunk">몸통 기울기 °</option><option value="y">고관절 위치 px</option><option value="diff">좌우 무릎 차이 °</option><option value="bar">바벨 위치 px</option></select></div>
+<section class="box adv" id="plotBox" hidden><div class="title"><h3>동작 그래프</h3><select id="metric" aria-label="그래프 항목"><option value="pull">하이로우 손목 세로 px</option><option value="elbow">팔꿈치 각도 °</option><option value="shoulder">어깨 각도 °</option><option value="left">왼손목 세로 px</option><option value="right">오른손목 세로 px</option><option value="wristY">손목 세로 px</option><option value="wristX">손목 가로 px</option><option value="chest">어깨 세로 px</option><option value="footY">발목 세로 px</option><option value="footX">발목 가로 px</option><option value="knee">무릎 각도 °</option><option value="hip">고관절 각도 °</option><option value="ankle">발목 각도 °</option><option value="trunk">몸통 기울기 °</option><option value="y">고관절 위치 px</option><option value="diff">좌우 무릎 차이 °</option><option value="bar">바벨 위치 px</option></select></div>
 <canvas id="plot" width="900" height="210"></canvas><small>그래프를 누르면 그 장면으로 이동합니다. 빈 구간은 측정 불가입니다.</small></section>
-<details class="box" id="tools"><summary>표시 설정 및 관절 보정</summary>
+<details class="box adv" id="tools"><summary>표시 설정 및 관절 보정</summary>
 <div class="row"><label>기준 <select id="side"><option value="0">왼쪽</option><option value="1">오른쪽</option></select></label><label><input type="checkbox" id="lines" checked> 기준선</label><label><input type="checkbox" id="trace"> 선택점 궤적</label><label><input type="checkbox" id="center"> 골반 중심</label></div>
 <div class="row"><select id="joint" aria-label="보정할 관절"></select><button id="editPoint">위치 찍기</button><button id="hidePoint">가림</button><button id="undo">실행 취소</button><button id="recalc">반복 다시 찾기</button></div>
 <p>가장 가까운 분석 시점의 점을 수정합니다. 바벨은 직접 찍은 점만 연결합니다. 점선은 낮은 신뢰도, 하늘색은 직접 찍은 점입니다.</p></details>
 </div>
-<aside><section class="box" id="summary"></section>
-<section class="box" id="personal" hidden></section>
-<section class="box" id="repBox"><div class="title"><h3>반복별 분석</h3><button id="add">＋ 추가</button></div>
+<aside><section class="box" id="feedback"></section>
+<section class="box" id="summary"></section>
+<section class="box adv" id="personal" hidden></section>
+<section class="box adv" id="repBox"><div class="title"><h3>반복별 분석</h3><button id="add">＋ 추가</button></div>
 <div id="reps"></div><div id="steps"></div><div id="issues"></div></section>
-<section class="box" id="feedback"></section>
-<button class="wide" id="compare" data-i="compare">한 영상에서 두 반복 비교</button>
+<button class="wide adv" id="compare" data-i="compare">한 영상에서 두 반복 비교</button>
 <button class="wide" id="pastCompare" data-i="compare"><span id="pastLabel">이전 영상과 비교</span></button>
 </aside></div>
-<details class="box"><summary>측정 기준과 단축키</summary><p id="explain"></p></details>
+<button class="wide" id="moreTools" aria-expanded="false">고급 분석 보기</button>
+<details class="box adv"><summary>측정 기준과 단축키</summary><p id="explain"></p></details>
 <p class="note" id="warning"></p></main>
 <dialog id="intro" aria-labelledby="introTitle">
   <div class="introBar">

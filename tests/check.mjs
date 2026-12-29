@@ -837,6 +837,7 @@ test('service worker precaches every module, expires only previous app caches an
       'form-lab-shell-0250a',
       'form-lab-shell-0300a',
       'form-lab-shell-0310a',
+      'form-lab-shell-0320a',
       'other-app'
     ],
     delete: k => deleted.push(k)
@@ -867,7 +868,8 @@ test('service worker precaches every module, expires only previous app caches an
     'form-lab-shell-0180a',
     'form-lab-shell-0200a',
     'form-lab-shell-0250a',
-    'form-lab-shell-0300a'
+    'form-lab-shell-0300a',
+    'form-lab-shell-0310a'
   ])
   assert.ok(!urls.some(x => /\.mp4|\.json/.test(x)))
   for (const request of [
