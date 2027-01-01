@@ -10,7 +10,7 @@
 <button id="growthNav" class="lite-off" data-i="trend">성장</button>
 <button id="accountNav" data-i="settings">설정</button>
 </nav>
-<div class="row headTools"><button id="accountQuick" data-i="person"><span id="accountBadge">로그인</span></button>
+<div class="row headTools"><button id="accountQuick" data-i="person"><span id="accountBadge">기기 전용</span></button>
 <button class="icon" id="settings" aria-label="설정 및 도움말" data-i="settings"></button></div></div></header>
 <input type="file" hidden id="cameraFile" accept="video/*" capture="environment">
 <input type="file" hidden id="file" accept="video/*,.mov,.mp4,.webm"><input type="file" hidden id="json" accept=".json,application/json">
@@ -87,34 +87,13 @@
 <main class="wrap sub" id="account" hidden>
 <div class="pageTitle"><div class="kicker">SETTINGS</div><h1>설정</h1></div>
 <section class="box profile">
-<div class="row"><i class="avatar" data-i="person"></i><div><h2 id="profileName">게스트</h2><small id="profileMail">분석 기록과 영상을 이 기기에 저장합니다.</small></div></div>
-<button class="wide" id="signIn">Google 계정으로 로그인</button>
-<button class="wide" id="signOut" hidden>로그아웃</button>
-<p id="authHint"></p>
-<details id="clientSettings"><summary>Google 연결 설정</summary>
-<p>개인용 웹 클라이언트 ID를 이 브라우저에 저장할 수 있습니다. 비밀번호나 비밀키는 입력하지 마세요.</p>
-<label>웹 클라이언트 ID<input type="text" id="clientId" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="…apps.googleusercontent.com"></label>
-<div class="row"><button id="applyClient">ID 저장</button><button id="forgetClient">설정 지우기</button></div>
-<p>승인된 자바스크립트 원본에 <code id="origin"></code>을 등록하세요.</p>
-<a class="green" href="https://github.com/knightayj52/form-lab/blob/main/GOOGLE_SETUP.md" target="_blank" rel="noopener">Google 설정 안내 열기 ↗</a></details>
-</section>
-<section class="box driveBox"><div class="between"><h2>Google Drive</h2><small id="driveState">연결 전</small></div>
-<p>로그인하지 않으면 분석 기록과 영상을 이 기기에 저장합니다. 로그인하면 분석 기록과 새로 만든 분석 영상을 내 Google Drive에 자동으로 올립니다. 원본 영상은 분석 화면에서 직접 선택할 때만 올립니다.</p>
-<button id="connectData" class="wide" data-i="cloud">기록 백업 연결</button>
-<div id="dataControls" hidden>
-<label class="toggle">분석 기록 자동 백업<input type="checkbox" id="autoCloud"></label>
-<label class="toggle">분석 영상 자동 올리기<input type="checkbox" id="autoVideo"></label>
-<div class="capture"><button id="pushCloud">기록 백업</button><button id="pullCloud">기록 복원</button></div>
-<p>앱 전용 공간에 저장됩니다. 기기에서 삭제해도 백업은 남습니다.</p></div>
-<button class="wide" id="connectVideo" data-i="camera">영상 저장 연결</button>
-<button class="wide" id="copyGuest" hidden>게스트 기록 복사</button>
-<p id="cloudMessage" role="status"></p><button class="wide" hidden id="stopCloud">전송 중지</button>
+<h2>기기 전용</h2><p>영상은 이 기기에서 분석합니다. 분석 영상은 만든 뒤 ‘기기에 저장’을 눌러 주세요.</p>
 </section>
 <section class="box"><h2>앱 관리</h2>
 <button id="install" class="lineAction"><i data-i="home"></i><span>홈 화면에 설치</span><i data-i="arrow"></i></button>
 <button id="vault30" class="lineAction"><i data-i="save"></i><span>파일로 백업 · 복원</span><i data-i="arrow"></i></button>
-<button id="preferences" class="lineAction"><i data-i="settings"></i><span>설정 및 도움말</span><small>v0.32.0</small><i data-i="arrow"></i></button>
-<details><summary>개인정보와 기록 관리</summary><p>로그인 후 이 브라우저에 계정별로 저장합니다. 새로 열면 다시 로그인하세요. 로그아웃해도 기기와 Drive의 기록은 삭제되지 않습니다. 기록을 지우려면 내 영상에서 기기 사본을 삭제하고 Drive 설정의 앱 관리에서 숨겨진 앱 데이터를 별도로 삭제하세요. 직접 저장한 영상은 내 드라이브에서 관리하세요.</p><a class="green" href="https://myaccount.google.com/connections" target="_blank" rel="noopener">Google 계정에서 권한 관리 ↗</a></details>
+<button id="preferences" class="lineAction"><i data-i="settings"></i><span>설정 및 도움말</span><small>v0.32.2</small><i data-i="arrow"></i></button>
+<details><summary>개인정보와 기록 관리</summary><p>이 브라우저의 기기 기록을 사용합니다. 다른 사람이 같은 브라우저를 쓰면 볼 수 있고 사이트 데이터 삭제 시 사라집니다. 원본은 별도로 보관하세요. 기존 계정별 기록은 분리된 채로 남으며 자동으로 가져오지 않습니다. 자세 모델을 내려받을 때 인터넷이 필요할 수 있습니다.</p></details>
 </section>
 </main>
 <main id="work" class="wrap" hidden>
@@ -141,7 +120,7 @@
 <div id="filmTools" class="adv" hidden><label>저장 방식 <select id="filmStyle"><option value="coach">자동 코칭 영상</option><option value="pt">PT 코칭 · 부분 확대와 감속</option><option value="highlight">핵심 장면만 · 0.5배속</option><option value="basic">기본 분석 영상</option><option value="vertical">세로 코칭 · 9:16</option></select></label>
 <label class="toggle">앞선 반복 잔상<input type="checkbox" id="echo30"></label><small>이전·현재 비교와 성장 기록 영상은 아래 ‘이전 영상과 비교’에서 만들 수 있습니다.</small>
 <small id="filmHint"></small></div>
-<button class="wide cta" id="movie" data-i="save" hidden>분석 영상 저장</button><button id="cloudOriginal" class="wide" data-i="cloud" hidden>원본 영상 Drive에 저장</button><section id="setup" class="box"><div class="title"><h3>분석 구간</h3><small id="accuracy"></small></div>
+<button class="wide cta" id="movie" data-i="save" hidden>분석 영상 저장</button><section id="setup" class="box"><div class="title"><h3>분석 구간</h3><small id="accuracy"></small></div>
 <div class="row" id="range"><label>시작 <input type="number" min="0" step=".01" id="lo"> 초</label><button id="setLo">현재로</button><label>끝 <input type="number" min="0" step=".01" id="hi"> 초</label><button id="setHi">현재로</button></div>
 <p id="anchorText">여러 명이면 시작 장면에서 운동자의 몸통을 눌러 주세요.</p>
 <div class="row"><button id="target" data-i="frame">대상 선택</button><button id="analyze" class="cta" data-i="scan">분석 시작</button></div><small>최대 180초 · 첫 모델 로드 시 인터넷 필요</small></section>

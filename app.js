@@ -35,7 +35,6 @@ import {
 import { quality, qualityLines, personalPanel, mission, cues } from './personal.js'
 import { card, savePdf } from './share.js'
 import { chronological } from './growth.js'
-import { setupAccount } from './account.js'
 let db = guest,
   sourceFile = null,
   installPrompt = null
@@ -98,7 +97,7 @@ click('settings', () => {
       $('explain').textContent +
       '</p><p>' +
       note +
-      '</p><small>FORM LAB v0.32.0 · 분석은 이 기기에서 진행됩니다. 설정에서 로그인하면 Google Drive에 자동으로 백업합니다.<br>© 2026 영쌤클래스 · 교육용으로 제작 · 무단 복제·재배포 금지</small>'
+      '</p><small>FORM LAB v0.32.2 · 이 기기에서 분석하고 파일로 저장합니다.<br>© 2026 영쌤클래스 · 교육용으로 제작 · 무단 복제·재배포 금지</small>'
   )
   click('introReplay', replayIntro)
   $('fps').onchange = e => {
@@ -565,10 +564,6 @@ function view(name) {
   }
   $('resume').hidden = $('resumeSet').hidden = !state
   if (name === 'home' || name === 'growth') dashboard()
-  if (name === 'account') {
-    cloud.refresh()
-    cloud.prepare()
-  }
   window.scrollTo(0, 0)
   if (name === 'work') refresh(false)
 }
@@ -1871,8 +1866,6 @@ function refresh(save = true) {
   const motionTab = $('jumps').children[1]
   motionTab.dataset.jump = key === 'manual' ? 'motion30' : 'insight'
   motionTab.textContent = key === 'manual' ? '정지 구간' : '맞춤 코치'
-  $('cloudOriginal').hidden = !v || !sourceFile || !cloud.canVideo()
-  $('cloudOriginal').lastChild.textContent = '원본 영상 Drive에 저장'
   $('suggestions').hidden = !suggested.length
   if (suggested.length && state.signal === 'auto') $('config').open = true
   html(
@@ -2148,7 +2141,6 @@ function recordOf() {
 const saver = createSaver(
   async ({ summary, record }) => {
     await db.saveSession(summary, record)
-    cloud.changed(summary)
     await loadSessions()
   },
   ({ failure, removed }) => {
@@ -2178,78 +2170,6 @@ async function loadSessions() {
     updateSessions()
   }
 }
-const cloud = setupAccount({
-  flush,
-  reload: loadSessions,
-  activeKey: () => state && keyOf(state.id),
-  toast,
-  canSwitch: () =>
-    !busy &&
-    (!state ||
-      confirm('계정을 전환하면 현재 분석 화면이 닫힙니다. 저장된 기록은 기존 공간에 남습니다. 계속할까요?')),
-  async switchTo(next) {
-    if (!(await flush()) || busy || modal.open || $('account').hidden) {
-      toast('분석과 저장을 마친 후 설정에서 다시 시도하세요.')
-      return false
-    }
-    pause()
-    saver.reset()
-    if (v) v.onseeked = null
-    if (url) URL.revokeObjectURL(url)
-    url = ''
-    sourceFile = v = state = preview = null
-    rows = []
-    stats = []
-    history = []
-    sessions = rawSessions = []
-    clearGhost()
-    trial = null
-    loadTitle = ''
-    html('personal', '')
-    dynamic = savedSetup = null
-    html('insight', '')
-    html('motion30', '')
-    journal.switchSpace(next.scope)
-    examples = visibleReport = reportSelection = null
-    reportDays = 0
-    scenes = []
-    html('sceneLinks', '')
-    put('cueText', '')
-    dashboard()
-    issues = []
-    report = { findings: [], counts: { good: 0, warn: 0, info: 0 }, note: '' }
-    for (const k of [
-      'workTitle',
-      'filename',
-      'summary',
-      'feedback',
-      'reps',
-      'steps',
-      'angles',
-      'issues',
-      'suggestions'
-    ])
-      html(k, '')
-    for (const k of ['view', 'plot']) $(k).getContext('2d').clearRect(0, 0, $(k).width, $(k).height)
-    $('resume').hidden = $('resumeSet').hidden = true
-    $('homeName').value = $('customName').value = ''
-    $('sport').value = 'custom'
-    $('homePattern').value = 'auto'
-    preset = 'squat'
-    updateHome()
-    db = next
-    await loadSessions()
-    return true
-  }
-})
-click('cloudOriginal', async () => {
-  if (!cloud.canVideo()) {
-    view('account')
-    toast('설정에서 로그인하세요. 로그인 시에는 원본을 다시 열어야 합니다.')
-    return
-  }
-  if (sourceFile) await cloud.saveVideo(sourceFile, sourceFile.name, '원본 영상')
-})
 loadSessions()
 addEventListener('pagehide', flush)
 document.addEventListener('visibilitychange', () => {
@@ -2353,15 +2273,10 @@ async function record(recent) {
       return
     }
     const button = e.target.closest('[data-del]')
-    if (
-      !button ||
-      !confirm('이 기록을 기기에서 삭제할까요? 기기 삭제는 취소할 수 없으며 Drive 백업은 남습니다.')
-    )
-      return
+    if (!button || !confirm('이 브라우저에서 기록을 삭제할까요? 삭제한 기록은 되돌릴 수 없습니다.')) return
     try {
       await db.deleteSession(button.dataset.del)
       journal.remove(button.dataset.del)
-      cloud.removed(button.dataset.del)
       if (state && keyOf(state.id) === button.dataset.del) {
         saver.reset(true)
         modal.close()
@@ -2510,7 +2425,6 @@ click('movie', async () => {
     const link = URL.createObjectURL(blob)
     dialog.close()
     const name = 'FORM-LAB-' + (v ? '' : 'DEMO-') + (coaching ? 'COACH-' : '') + state.exercise + '.' + ext
-    const signed = !!v && cloud.canVideo()
     open(
       '분석 영상 준비 완료',
       '<p>' +
@@ -2520,27 +2434,10 @@ click('movie', async () => {
         ' 영상입니다. ' +
         note +
         '</p><a class="green" id="downloadMovie">' +
-        (signed ? '기기에도 저장' : '기기에 저장') +
+        '기기에 저장' +
         '</a><p id="movieStatus" role="status"></p>'
     )
-    if (signed) {
-      const send = document.createElement('button')
-      send.className = 'wide'
-      const upload = async auto => {
-        send.disabled = true
-        send.textContent = 'Drive에 올리는 중…'
-        const ok = await cloud.saveVideo(blob, '분석-' + Date.now() + '.' + ext, '분석 영상', auto)
-        if (!send.isConnected) return
-        send.textContent = ok ? 'Drive에 저장 완료' : 'Drive에 다시 올리기'
-        send.disabled = ok
-        put('movieStatus', ok ? '내 Google Drive에 올렸습니다.' : $('cloudMessage').textContent)
-      }
-      send.textContent = '분석 영상 Drive에 저장'
-      send.onclick = () => upload(false)
-      $('body').append(send)
-      if (cloud.autoVideo()) upload(true)
-    } else if (v)
-      put('movieStatus', '설정에서 Google 계정으로 로그인하면 분석 영상이 Drive에 자동으로 올라갑니다.')
+    put('movieStatus', '이 기기에만 보관하려면 저장 위치에서 기기 폴더를 선택하세요.')
     $('downloadMovie').href = link
     $('downloadMovie').download = name
     modal.addEventListener('close', () => URL.revokeObjectURL(link), { once: true })

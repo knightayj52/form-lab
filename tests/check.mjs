@@ -838,6 +838,7 @@ test('service worker precaches every module, expires only previous app caches an
       'form-lab-shell-0300a',
       'form-lab-shell-0310a',
       'form-lab-shell-0320a',
+      'form-lab-shell-0322a',
       'other-app'
     ],
     delete: k => deleted.push(k)
@@ -853,7 +854,9 @@ test('service worker precaches every module, expires only previous app caches an
     handlers[k]({ waitUntil: p => (handled = p) })
     await handled
   }
-  const sources = readdirSync(root).filter(x => x.endsWith('.js') && x !== 'sw.js')
+  const legacy = ['account.js', 'drive.js', 'google-config.js']
+  for (const file of legacy) assert.ok(!urls.includes(scope + file))
+  const sources = readdirSync(root).filter(x => x.endsWith('.js') && x !== 'sw.js' && !legacy.includes(x))
   assert.deepEqual(
     sources.filter(x => !urls.includes(scope + x)),
     []
@@ -869,7 +872,8 @@ test('service worker precaches every module, expires only previous app caches an
     'form-lab-shell-0200a',
     'form-lab-shell-0250a',
     'form-lab-shell-0300a',
-    'form-lab-shell-0310a'
+    'form-lab-shell-0310a',
+    'form-lab-shell-0320a'
   ])
   assert.ok(!urls.some(x => /\.mp4|\.json/.test(x)))
   for (const request of [
@@ -1037,10 +1041,9 @@ test('different directions on identical joints retain boundaries and start orien
   assert.equal(cycles(describe(alt).rows, key, 0, 540, 'press').sign, -1)
 })
 
-import { drive, access, validClient, DATA, VIDEO, unpack } from '../drive.js'
+import { unpack } from '../drive.js'
 import { keyOf, accountName } from '../store.js'
 import { summaryCards, weekData, trends, samples } from '../dashboard.js'
-import { GOOGLE_CLIENT_ID } from '../google-config.js'
 const owner10 = '123456'
 function envelope10() {
   const r = movement('row')
@@ -1073,65 +1076,18 @@ test('guest database remains accessible and two Google subjects use separate sto
   assert.notEqual(accountName(''), accountName(owner10))
   assert.notEqual(accountName('123'), accountName('234'))
 })
-test('client setting accepts only public web client IDs', () => {
-  assert.ok(!GOOGLE_CLIENT_ID || validClient(GOOGLE_CLIENT_ID))
-  for (const value of [
-    'abc',
-    '',
-    null,
-    '123-abc.apps.googleusercontent.com.example.com',
-    'https://example.com'
-  ])
-    assert.ok(!validClient(value))
-  assert.ok(validClient('123-abc.apps.googleusercontent.com'))
-})
-const id10 = '123-test.apps.googleusercontent.com'
-const oauth10 = (grant, verify = () => {}) => ({
-  initTokenClient(config) {
-    verify(config)
-    return {
-      requestAccessToken() {
-        config.callback({ access_token: 'mock', expires_in: 3000, scope: grant })
-      }
-    }
+test('기기 전용 앱은 계정 연결과 업로드 모듈을 시작하지 않는다', () => {
+  for (const f of ['index.html', 'app.js', 'sw.js', 'account.js', 'drive.js', 'google-config.js']) {
+    const code = readFileSync(new URL('../' + f, import.meta.url), 'utf8')
+    assert.doesNotMatch(
+      code,
+      /accounts\.google\.com|www\.googleapis\.com|google-config\.js|account\.js|drive\.js|clientId|cloudOriginal|signIn|GOOGLE_CLIENT_ID|saveVideo\(/
+    )
   }
-})
-const identity10 = async (url, options) => {
-  assert.equal(url, 'https://openidconnect.googleapis.com/v1/userinfo')
-  assert.equal(options.headers.Authorization, 'Bearer mock')
-  return Response.json({ sub: owner10, email: 'tester@example.test', name: 'Test' })
-}
-test('initial Google login asks for no Drive scopes and binds verified profile to memory', async () => {
-  const user = await access(
-    id10,
-    [],
-    undefined,
-    oauth10('openid', cfg => {
-      assert.equal(cfg.scope, 'openid email profile')
-      assert.equal(cfg.include_granted_scopes, false)
-    }),
-    identity10
-  )
-  assert.equal(user.sub, owner10)
-  assert.deepEqual(user.permissions, [])
-  assert.ok(user.until > Date.now())
-})
-test('Drive permission extension refuses different account, partial denial and closed popup', async () => {
-  await assert.rejects(access(id10, [DATA], '123', oauth10(DATA), identity10), /처음 로그인/)
-  await assert.rejects(access(id10, [DATA, VIDEO], owner10, oauth10(DATA), identity10), /권한/)
-  await assert.rejects(
-    access(id10, [], null, { initTokenClient: c => ({ requestAccessToken: c.error_callback }) }, identity10),
-    /팝업/
-  )
-})
-test('access expiration and missing permissions stop before network requests', async () => {
-  const forbidden = () => assert.fail('network call')
-  await assert.rejects(drive({ ...token10(), until: 0 }, forbidden).latest(), /만료/)
-  await assert.rejects(drive(token10([]), forbidden).latest(), /먼저/)
-  await assert.rejects(
-    drive(token10(), forbidden).video(new Blob(['test'], { type: 'video/webm' }), 'a'),
-    /먼저/
-  )
+  const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8')
+  assert.match(app, /db = guest/)
+  assert.match(app, /downloadMovie.*download = name/)
+  assert.match(app, /openVault\(/)
 })
 test('Drive backups restore with the same identity, feedback, pattern and coordinates', () => {
   const data = envelope10()
@@ -1158,95 +1114,6 @@ test('foreign or corrupt Drive metadata, markup in counts, invalid coordinates a
     change(x)
     assert.throws(() => unpack(x, owner10))
   }
-})
-test('Drive listing follows pages and retains the most recent copy of each video', async () => {
-  const { key, saved } = envelope10().summary
-  let page = 0
-  const list = await drive(token10(), async (url, opt) => {
-    const q = new URL(url).searchParams
-    assert.equal(q.get('spaces'), 'appDataFolder')
-    assert.equal(q.get('pageToken'), page ? 'next' : null)
-    assert.equal(opt.cache, 'no-store')
-    page++
-    return Response.json({
-      nextPageToken: page === 1 ? 'next' : null,
-      files: [
-        {
-          id: 'file' + page,
-          size: '123',
-          appProperties: { key, saved: page === 1 ? saved : '2026-12-28T03:04:05.000Z' }
-        }
-      ]
-    })
-  }).latest()
-  assert.equal(page, 2)
-  assert.equal(list.size, 1)
-  assert.equal(list.get(key).id, 'file2')
-})
-const sessionUrl10 = 'https://www.googleapis.com/upload/drive/v3/files?upload_id=test'
-const start10 = () => new Response(null, { headers: { location: sessionUrl10 } })
-test('JSON backup is private, does not contain a token and can be downloaded after a restore on another device', async () => {
-  const { summary, record } = envelope10()
-  const index = new Map(),
-    methods = []
-  let blob
-  const remote = drive(token10(), async (url, opt) => {
-    assert.equal(opt.headers.Authorization, 'Bearer mock')
-    methods.push(opt.method || 'GET')
-    if (opt.method === 'POST' || opt.method === 'PATCH') {
-      const meta = JSON.parse(opt.body)
-      assert.deepEqual(meta.parents, opt.method === 'POST' ? ['appDataFolder'] : undefined)
-      assert.equal(meta.appProperties.key, summary.key)
-      return start10()
-    }
-    if (opt.method === 'PUT') {
-      assert.equal(url, sessionUrl10)
-      blob = opt.body
-      assert.equal(blob.type, 'application/json')
-      assert.ok(!(await blob.text()).includes('"token"'))
-      return Response.json({ id: 'one' })
-    }
-    assert.match(url, /one\?alt=media/)
-    return new Response(blob)
-  })
-  assert.equal(await remote.backup(summary, record, index), true)
-  assert.equal(await remote.backup(summary, record, index), false)
-  const imported = await remote.download(index.get(summary.key))
-  assert.equal(imported.summary.reps, 4)
-  assert.equal(imported.record.frames.length, 175)
-  assert.equal(await remote.backup({ ...summary, saved: '2026-12-28T00:00:00.000Z' }, record, index), true)
-  assert.equal(await remote.backup(summary, record, index), false)
-  assert.deepEqual(methods, ['POST', 'PUT', 'GET', 'PATCH', 'PUT'])
-})
-test('video permission saves only the explicit blob in My Drive with no analysis or appData metadata', async () => {
-  const file = new Blob(['synthetic'], { type: 'video/mp4' })
-  const remote = drive(token10([VIDEO]), async (url, opt) => {
-    if (opt.method === 'POST') {
-      assert.deepEqual(JSON.parse(opt.body), { name: 'FORM LAB · sample.mp4', mimeType: 'video/mp4' })
-      return start10()
-    }
-    assert.equal(opt.body, file)
-    return Response.json({ id: 'video1' })
-  })
-  assert.equal(await remote.video(file, 'sample.mp4'), 'video1')
-})
-test('failed transmission never advances the backup index and does not follow untrusted endpoints', async () => {
-  const data = envelope10(),
-    index = new Map()
-  for (const status of [401, 403, 500]) {
-    const client = drive(token10(), async () => new Response(null, { status }))
-    await assert.rejects(client.backup(data.summary, data.record, index), status === 401 ? /만료/ : /Drive/)
-  }
-  let calls = 0
-  const remote = drive(token10(), async () => {
-    calls++
-    return new Response(null, { headers: { Location: 'https://example.test/upload' } })
-  })
-  await assert.rejects(remote.backup(data.summary, data.record, index))
-  assert.equal(calls, 1)
-  assert.equal(index.size, 0)
-  await assert.rejects(remote.download({ id: 'big', size: 16000001 }))
-  assert.equal(calls, 1)
 })
 test('home and rolling weeks count local calendar days, not UTC dates or duplicate days', () => {
   const now = new Date(2026, 11, 28, 0, 5)
